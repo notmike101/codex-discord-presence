@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 import path from 'node:path';
 import { project } from './src/observations.mjs';
 import { check, start } from './src/worker.mjs';

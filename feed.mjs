@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 import path from 'node:path';
 import { digest } from './src/observations.mjs';
 import { valid, publish } from './src/sources/feed.mjs';

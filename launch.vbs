@@ -1,3 +1,5 @@
+' SPDX-License-Identifier: GPL-3.0-only
+
 Option Explicit
 Dim sh, fs, root, node, code, quote
 Set sh = CreateObject("WScript.Shell")

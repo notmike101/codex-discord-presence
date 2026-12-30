@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 

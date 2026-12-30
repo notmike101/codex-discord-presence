@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 import { digest, key } from '../observations.mjs';
 import { fingerprint } from './github.mjs';
 

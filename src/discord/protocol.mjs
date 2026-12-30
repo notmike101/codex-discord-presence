@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 /**
  * Encode the little-endian IPC header and JSON payload.
  *

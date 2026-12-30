@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 import { render } from './discord/card.mjs';
 import { fresh, ttl, snapshotTtl } from './observations.mjs';
 import { projectsFor } from './privacy/projects.mjs';

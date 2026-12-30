@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { digest, project, fresh } from '../observations.mjs';

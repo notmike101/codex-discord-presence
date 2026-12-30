@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Run explicitly with a known public owner/repository. Never submit discovered local paths or remotes.
 param(
   [Parameter(Mandatory)][string]$Directory,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
 param([ValidateSet('install','stop','hooks')][string]$Action='install')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot

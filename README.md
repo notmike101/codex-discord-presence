@@ -1,6 +1,6 @@
 # Codex Discord Presence
 
-Independent Windows utility. This project is unaffiliated with OpenAI and Discord. The source tree excludes artwork, account configuration and application identity. Use your own application and only artwork you have permission to display. No open-source license is granted by this repository.
+Independent Windows utility. This project is unaffiliated with OpenAI and Discord. The source tree excludes artwork, account configuration and application identity. Use your own application and only artwork you have permission to display.
 
 A Windows background process publishes one Watching activity over Discord Desktop's local named pipe. No listening socket, web server, UI, bot token, user token or additional npm packages. Requires Node 24+ with node:sqlite and PowerShell 7 for setup. Each six-second poll updates only changed content. Idle clears this process's card and disconnects.
 
@@ -123,3 +123,9 @@ The repository names above are fictional. The member list requests the state lin
 Elapsed time starts when this worker first observes continuous activity. It resets after idle, a restart or an observation gap over 30 seconds. It measures the aggregate activity window. It does not recover individual task start times. Discord advances the clock locally. The worker sends no end time or periodic clock updates.
 
 The worker writes only timestamp, activity type, numeric Discord image ID when available, button and URL counts and acknowledgment flags to runtime/last-ack.json. This records the most recent acknowledged card, even after clearing. Refer to health.json for current status. Client rendering and button visibility can vary by viewer.
+
+## License
+
+The original application code, scripts, tests and documentation are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+
+The optional Null Signal release GIFs and other OpenAI pet artwork are excluded. This license grants no rights to OpenAI or Discord trademarks. Third-party tools and dependencies retain their own terms. See [NOTICE](NOTICE) for the full scope.
