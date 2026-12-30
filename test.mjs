@@ -57,7 +57,7 @@ test('SQLite active, stale, archived and completed turns plus hook deduplication
 })
 test('real CLI, isolated mock pipe, fragmented READY, PONG, Watching and clear', {timeout:30000},async t=>{
   const dir=scratch(t)
-  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs','server.mjs']) fs.copyFileSync(f,path.join(dir,f))
+  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs','server.mjs','feed.mjs']) fs.copyFileSync(f,path.join(dir,f))
   const pipe='\\\\.\\pipe\\presence-test-'+randomUUID()
   const frames=[]
   const server=net.createServer(socket=>{
@@ -152,4 +152,45 @@ test('reconnect after lost IPC without resending unchanged activity', {timeout:6
   assert.equal(calls,2)
   await rpc.update(null)
   assert.equal(calls,3)
+})
+
+test('per-source snapshots deduplicate, expire independently and force private grouping',async t=>{
+  const {publish,feeds}=await import('./feed.mjs')
+  const dir=scratch(t)
+  const one={source:'west',time:now,sessions:[{id:'unit1',group:'classified'},{id:'unit1',group:'classified'}]}
+  const two={source:'east',time:now+1,sessions:[{id:'unit1',group:'classified'},{id:'unit2',group:'classified'}]}
+  publish(dir,one,now)
+  publish(dir,two,now+1)
+  const rows=feeds(dir,now+1)
+  assert.equal(rows.length,3)
+  const cfg={publicProjects:{[rows[0].project]:'forbidden'}}
+  assert.deepEqual(activity(rows,cfg,now+1),{type:3,state:'2 active sessions',details:'Private projects (1)'})
+  assert.equal(feeds(dir,now+ttl).length,2)
+  assert.equal(activity(feeds(dir,now+ttl+1),cfg,now+ttl+1),null)
+  for (const file of fs.readdirSync(dir)) assert.doesNotMatch(file+fs.readFileSync(path.join(dir,file),'utf8'),/classified|west|east|unit1|unit2/)
+  publish(dir,{...two,time:now+2,sessions:[]},now+2)
+  assert.equal(activity(feeds(dir,now+2),cfg,now+2).state,'1 active session')
+  assert.throws(()=>publish(dir,two,now+3))
+  assert.throws(()=>publish(dir,one,now-1))
+  assert.throws(()=>publish(dir,{...one,source:'../outside'},now))
+  assert.throws(()=>publish(dir,{...one,sessions:[{id:'secret text'}]},now))
+  publish(dir,{...one,time:now+3,sessions:[]},now+3)
+  assert.equal(activity(feeds(dir,now+3),cfg,now+3),null)
+})
+
+test('feed CLI takes current thread from environment without exposing it',async t=>{
+  const dir=scratch(t)
+  for (const f of ['feed.mjs','activity.mjs']) fs.copyFileSync(f,path.join(dir,f))
+  const run=(mode,id)=>spawnSync(process.execPath,['feed.mjs',mode],{cwd:dir,windowsHide:true,env:{...process.env,CODEX_THREAD_ID:id}})
+  const {feeds}=await import('./feed.mjs')
+  const sample=()=>activity([...feeds(path.join(dir,'runtime','feeds'),Date.now()),...hooks(path.join(dir,'events'),Date.now())],{},Date.now())
+  for (const id of ['one','two','one']) assert.equal(run('active',id).status,0)
+  assert.equal(sample().state,'2 active sessions')
+  hook(path.join(dir,'events'),{session_id:'one',hook_event_name:'PostToolUse',cwd:dir},Date.now())
+  assert.equal(sample().state,'2 active sessions')
+  hook(path.join(dir,'events'),{session_id:'one',hook_event_name:'Stop'},Date.now())
+  assert.equal(sample().state,'1 active session')
+  assert.equal(run('stop','two').status,0)
+  assert.equal(sample(),null)
+  assert.equal(run('active','').status,1)
 })

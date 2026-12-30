@@ -35,3 +35,25 @@ Discord documents [external GIF, animated WebP and AVIF support](https://docs.di
 ### Existing Codex app server
 
 When the standard Windows Codex CLI and control socket are present, the worker tries `codex app-server proxy`. It calls [thread/loaded/list and thread/read](https://developers.openai.com/codex/app-server/) for up to 50 loaded threads without turn history. The metadata response may include a preview. Only runtime active/idle status, hashed identifiers and hashed directories survive the read. No thread is resumed, started or subscribed to. The adapter never starts a server. When unavailable, it retries after two minutes and the other readers continue. Set observeServer to false to disable this adapter. Sessions outside that server still need local records, trusted hooks or the aggregate feed.
+
+## Doot and other authorized producers
+
+The worker also reads runtime/feeds locally by default. Set feeds to false to disable this. No service listens for inbound requests. Run these from the actual working directory on the attached Windows machine. The helper uses CODEX_THREAD_ID from the current task environment. It fails closed if that identifier is missing.
+
+```powershell
+node D:\codex-discord-presence\feed.mjs active
+# Refresh while actual work continues, at least once per two minutes.
+node D:\codex-discord-presence\feed.mjs stop
+```
+
+A producer with an authoritative session list may instead pipe one complete JSON snapshot per source to `node feed.mjs snapshot`. Use UTC Unix milliseconds for time. Use stable opaque identifiers of 1 to 128 letters, digits, dots, underscores or hyphens. A group represents a single project. Omitted groups share an unknown bucket. Exclude private text, project names, paths and credentials. For example, the following illustrates the input shape with fictional IDs and a placeholder timestamp.
+
+```json
+{"source":"host-a","time":0,"sessions":[{"id":"s1","group":"p1"},{"id":"s2","group":"p1"}]}
+```
+
+Only hashes and time reach disk. The worker merges duplicate session IDs with hook and history observations. Replacing a source with an empty sessions array clears that source. Other independent evidence remains valid. A stale feed expires after three minutes, with cleanup after one day. Separate producers should share project keys to avoid counting the same directory twice. Feed projects always remain private. Do not also include the same sessions in remote.json, which lacks any identity for deduplication. The snapshot reader is automatic. A producer must observe genuine work to supply updates. A timer alone is insufficient.
+
+## Artwork provenance
+
+The default Codex pet is bundled in the installed webview.asar under webview/assets/codex-spritesheet-v6.*.webp. The full atlas is 1536 by 2288 pixels, with a separate 1536 by 208 strip. The [OpenAI atlas composition script](https://github.com/openai/skills/blob/main/skills/.curated/hatch-pet/scripts/compose_atlas.py) defines an eight-column 192 by 208 cell format and nine conventional rows, including running on row 7. That script does not establish a live renderer API or a license for the bundled art. Do not publish the atlas. Configure approved standalone loops for working and parallel, or a static app key for fallback. A sprite atlas itself is not a standalone animated image.

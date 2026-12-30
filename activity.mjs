@@ -85,7 +85,7 @@ export function activity(events, cfg, now, remote) {
   const names = new Set()
   let privateCount = 0, sessions = active.length
   for (const id of new Set(active.map(e=>e.project))) {
-    const name = cfg.publicProjects?.[id]
+    const name = active.some(e=>e.project===id && e.privateOnly) ? undefined : cfg.publicProjects?.[id]
     if (typeof name==='string' && /^[A-Za-z0-9][A-Za-z0-9 _.+-]{0,39}$/.test(name)) names.add(name)
     else privateCount++
   }

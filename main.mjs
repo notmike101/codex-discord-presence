@@ -3,6 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {local,hooks,activity,save,project} from './activity.mjs'
+import {feeds} from './feed.mjs'
 import {Observer} from './server.mjs'
 import {Rpc} from './rpc.mjs'
 
@@ -19,6 +20,7 @@ async function sample(cfg) {
   const now=Date.now()
   let history='available', events=[]
   try { events=local(home,now) } catch { history='unavailable' }
+  if (cfg.feeds!==false) events.push(...feeds(path.join(run,'feeds'),now))
   events.push(...hooks(path.join(run,'events'),now))
   events.push(...(observed ?? []))
   history+=observed ? ' + server' : ' / no server'
