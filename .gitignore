@@ -1,10 +1,21 @@
-*
-!.gitignore
-!*.mjs
-!*.ps1
-!*.vbs
-!*.md
-!config.example.json
-!package.json
-runtime/
+# Local installation state, generated hooks, temporary files and credentials
+/runtime/
+/config.json
+/config.json.*
+/hooks.local.json
+.env*
+.npmrc
+*.log
+*.pem
+*.key
+
+# Downloaded artwork belongs outside source control
+*.gif
+*.webp
+*.png
+*.jpg
+*.avif
+
 node_modules/
+coverage/
+.eslintcache

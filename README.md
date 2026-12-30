@@ -1,6 +1,6 @@
 # Codex Discord Presence
 
-Independent Windows utility. This project is unaffiliated with OpenAI and Discord. The source tree excludes artwork, account configuration and application identity. Use your own application and only artwork you have permission to display. No open-source license is granted by this repository.
+Independent Windows utility. This project is unaffiliated with OpenAI and Discord. The source tree excludes artwork, account configuration and application identity. Use your own application and only artwork you have permission to display.
 
 A Windows background process publishes one Watching activity over Discord Desktop's local named pipe. No listening socket, web server, UI, bot token, user token or additional npm packages. Requires Node 24+ with node:sqlite and PowerShell 7 for setup. Each six-second poll updates only changed content. Idle clears this process's card and disconnects.
 
@@ -24,13 +24,36 @@ Run `.\setup.ps1 hooks` to generate hooks.local.json. With authorization, merge 
 
 Hook stdin can contain sensitive content. The hook reads it in memory, writes only hashed session and directory keys, event time and active flag to runtime/events, and produces no output. These hashes are pseudonyms, not secrets. Protect local file access. The running worker removes event files older than one day. Stop and SessionEnd supersede older evidence. Tool events refresh activity. Both adapters use the same session digest to deduplicate.
 
-### Doot and remote sessions
+### Dot and remote sessions
 
 Only locally observable events count. A cloud conversation alone produces no local signal here. For an already trusted external aggregator, set remote to true and atomically replace runtime/remote.json with a snapshot like `{"time":1790000000000,"sessions":3,"projects":2}`. Use current Unix milliseconds. Only counts are consumed. The producer must exclude local duplicates and deduplicate remote hosts before exporting. The count-only remote.json input always stays anonymous. A future, stale or invalid snapshot is ignored. This project neither installs a remote collector nor opens a network endpoint.
 
+## Development
+
+Use Node 24 or newer and the pnpm version in package.json. The worker itself has no package dependencies. Both shared ESLint presets apply to application code, commands, tests and configuration. ESLint 9 matches the import plugin's published peer range. The development-only TypeScript checker verifies JavaScript against the shared JSDoc types in [src/contracts.mjs](src/contracts.mjs) without emitting files. External JSON starts as unknown and is checked before use.
+
+```powershell
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+| Location | Responsibility |
+| --- | --- |
+| `main.mjs`, `hook.mjs`, `feed.mjs` | Stable Windows, hook and Dot command paths |
+| `src/worker.mjs` | Process lock, polling, health and graceful shutdown |
+| `src/sources/` | SQLite history, hook events, snapshots and app-server reads |
+| `src/observations.mjs`, `src/activity.mjs` | Evidence lifetime, identity and session reconciliation |
+| `src/privacy/` | Origin checks, public catalogue and anonymous grouping |
+| `src/discord/` | Card formatting, image recovery, IPC and safe diagnostics |
+| `test/` | Isolated Windows integration and unit tests |
+
+The [settings schema](config.schema.json) provides editor guidance for the [example](config.example.json). Runtime checks still handle missing or invalid input. Keep the three root commands and the entire src directory together. The Dot helper preserves its historical on-disk source key so Stop can clear reports created before an upgrade.
+
 ### Verification
 
-Run `node --test test.mjs` in the project directory. Tests use temporary fixtures and redirect the child worker to an isolated named pipe. See [operational handoff](HANDOFF.md).
+Tests use temporary fixtures and redirect the child worker to an isolated named pipe. See [operational handoff](HANDOFF.md).
 
 Discord documents [external GIF, animated WebP and AVIF support](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence#setting-assets) and [desktop RPC](https://docs.discord.com/developers/topics/rpc). Artwork uploaded to the app is static. Client animation settings and rendering can vary.
 
@@ -38,7 +61,7 @@ Discord documents [external GIF, animated WebP and AVIF support](https://docs.di
 
 When the standard Windows Codex CLI and control socket are present, the worker tries `codex app-server proxy`. It calls [thread/loaded/list and thread/read](https://developers.openai.com/codex/app-server/) for up to 50 loaded threads without turn history. The metadata response may include a preview. Only runtime active/idle status, hashed identifiers and hashed directories survive the read. No thread is resumed, started or subscribed to. The adapter never starts a server. When unavailable, it retries after two minutes and the other readers continue. Set observeServer to false to disable this adapter. Sessions outside that server still need local records, trusted hooks or the aggregate feed.
 
-## Doot and other authorized producers
+## Dot and other authorized producers
 
 The worker also reads runtime/feeds locally by default. Set feeds to false to disable this. No service listens for inbound requests. Run these from the actual working directory on the attached Windows machine. The helper uses CODEX_THREAD_ID from the current task environment. It fails closed if that identifier is missing.
 
@@ -81,9 +104,9 @@ For an authorized monitor, set gitSource to its exact source name in local confi
 {"id":"s1","group":"p1","gitInfo":{"originUrl":"https://github.com/owner/example.git"}}
 ```
 
-Prefer computing gitOrigin(originUrl) with public.mjs on the source host and sending its result as gitInfo.originFingerprint instead of originUrl. This is the lower-case SHA-256 hex digest of the normalized lower-case GitHub owner/name. Send only one form. The helper retains only a fingerprint of the origin. The worker accepts those fingerprints from the configured source only and resolves them against the owner's public GitHub catalogue. Labels and links come from GitHub. A source name is a local trust setting, not authentication. Restrict write access to the local user. Omit gitInfo when the host exposes no origin. Unsupported or private origins suppress prior mappings.
+Prefer computing gitOrigin(originUrl) with src/privacy/github.mjs on the source host and sending its result as gitInfo.originFingerprint instead of originUrl. This is the lower-case SHA-256 hex digest of the normalized lower-case GitHub owner/name. Send only one form. The helper retains only a fingerprint of the origin. The worker accepts those fingerprints from the configured source only and resolves them against the owner's public GitHub catalogue. Labels and links come from GitHub. A source name is a local trust setting, not authentication. Restrict write access to the local user. Omit gitInfo when the host exposes no origin. Unsupported or private origins suppress prior mappings.
 
-Without authoritative Git metadata, remote snapshots require a separate trusted mapping in verifiedRemote. The lookup key returned by remoteKey(entry) binds the hashes of source, thread ID and project group. The local value contains repository (owner/name) and label (same name with preferred capitalization). Map only observations independently associated with the public repository. Feed text cannot set a label or URL. Conflicting mappings within one group fail closed. Both local and remote names must match current public metadata for automatic links.
+Without authoritative Git metadata, remote snapshots require a separate trusted mapping in verifiedRemote. The lookup key returned by remoteKey(entry) in src/privacy/projects.mjs binds the hashes of source, thread ID and project group. The local value contains repository (owner/name) and label (same name with preferred capitalization). Map only observations independently associated with the public repository. Feed text cannot set a label or URL. Conflicting mappings within one group fail closed. Both local and remote names must match current public metadata for automatic links.
 
 ### Discord card behavior
 
@@ -101,3 +124,9 @@ The repository names above are fictional. The member list requests the state lin
 Elapsed time starts when this worker first observes continuous activity. It resets after idle, a restart or an observation gap over 30 seconds. It measures the aggregate activity window. It does not recover individual task start times. Discord advances the clock locally. The worker sends no end time or periodic clock updates.
 
 The worker writes only timestamp, activity type, numeric Discord image ID when available, button and URL counts and acknowledgment flags to runtime/last-ack.json. This records the most recent acknowledged card, even after clearing. Refer to health.json for current status. Client rendering and button visibility can vary by viewer.
+
+## License
+
+The original application code, scripts, tests and documentation are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+
+The optional Null Signal release GIFs and other OpenAI pet artwork are excluded. This license grants no rights to OpenAI or Discord trademarks. Third-party tools and dependencies retain their own terms. See [NOTICE](NOTICE) for the full scope.

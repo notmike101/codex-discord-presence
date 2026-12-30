@@ -1,0 +1,22 @@
+Codex Discord Presence
+Copyright (C) 2026 notmike101 and contributors
+
+The original application code, scripts, tests and documentation in this project
+are licensed under the GNU General Public License, version 3 only
+(SPDX-License-Identifier: GPL-3.0-only). See LICENSE for the terms, including
+the disclaimer of warranty. The example notices in the GNU license text do
+not change this project's choice of version 3 only.
+
+The optional Null Signal GIFs attached to the null-signal-loops-v1 release
+derive from OpenAI's built-in pet artwork. Those GIFs, the source artwork
+and Discord application images are outside this project's GPL grant.
+The project grants no rights to that artwork.
+
+OpenAI, Codex, Discord and related names, marks and logos belong to their
+respective owners. This project grants no trademark rights and is independent
+of OpenAI and Discord.
+
+Third-party packages and tools remain subject to their own terms. This
+includes the separately distributed @notmike101/eslint-config-js and
+@notmike101/eslint-config-jsdoc packages. This project neither licenses
+those packages nor assigns a license to them.
