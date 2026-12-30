@@ -4,6 +4,8 @@
 
 This headless Windows worker combines observed Codex and Dot sessions into one Discord **Watching** activity (type 3). Use "Dot" in public examples. Remote activity requires a reporting source. Never infer work from a thread title or an open window.
 
+Windows startup, trusted Codex hooks and scheduled Dot jobs depend on stable command paths. Keep the three commands at the root alongside the ESLint configuration. See [Root JavaScript modules](README.md#root-javascript-modules) for each caller and input contract.
+
 ## Architecture and data flow
 
 - `main.mjs` delegates to `src/worker.mjs`. Each poll reads configuration and combines read-only SQLite history, optional app-server metadata, hook events and snapshots from `src/sources/`. Keep polls sequential.
@@ -16,9 +18,9 @@ Only expose names and links backed by current public GitHub owner metadata and m
 
 Keep prompts, paths, raw IDs and private names out of Discord, diagnostics and Git. Use local Discord IPC with a numeric application ID. No personal tokens, inbound listeners, Playing activities or custom status changes.
 
-Preserve the root commands and installation-relative paths. In PowerShell 7, `.\setup.ps1 install` starts `launch.vbs` and configures logon. `.\setup.ps1 hooks` generates entries for `hook.mjs`. Preserve existing hooks and require user review through `/hooks`.
+In PowerShell 7, `.\setup.ps1 install` starts `launch.vbs` and configures logon. `.\setup.ps1 hooks` generates entries for `hook.mjs`. Preserve existing hooks and require user review through `/hooks`.
 
-Keep `node feed.mjs active` and `node feed.mjs stop` compatible with existing source keys. `node feed.mjs snapshot` accepts a complete producer snapshot on stdin. An empty sessions array clears that producer.
+Keep the historical feed source keys so Stop clears observations from earlier installations.
 
 ## Development and testing
 
