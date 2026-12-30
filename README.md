@@ -1,12 +1,14 @@
 # Codex Discord Presence
 
+Independent Windows utility. This project is unaffiliated with OpenAI and Discord. No artwork, account configuration or application identity is included. Use your own application and only artwork you have permission to display. No open-source license is granted by this repository.
+
 A Windows background process publishes one Watching activity over Discord Desktop's local named pipe. No listening socket, web server, UI, bot token, user token or additional npm packages. Requires Node 24+ with node:sqlite and PowerShell 7 for setup. Each six-second poll updates only changed content. Idle clears this process's card and disconnects.
 
 ## One-time setup
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), use an application you control or create one with the desired public display name. Copy only its numeric Application ID from General Information. No bot, OAuth secret or invite is needed.
 2. From this directory copy config.example.json to config.json if absent. Set applicationId as a quoted string. Leave publicProjects, verifiedRemote and githubOwner unset or empty for anonymous reporting. Run `node main.mjs --check` for a local aggregate with no Discord connection.
-3. Optionally set art.working and art.parallel to authorized public HTTPS image URLs or lower-case Discord app asset keys. Set art.fallback to a static key for missing choices. Avoid signed URLs, personal hosts, tracking identifiers and private art. Discord receives the configured URL. The worker never uploads art. Parallel means more than one observed session. These are activity-driven loops. Neither selection nor timing mirrors a desktop renderer. On rejected external media the process tries plain text and waits five minutes before retrying that image.
+3. Optionally set art.working and art.parallel to authorized public HTTPS image URLs or lower-case Discord app asset keys. Set art.fallback to a static key for missing choices. Avoid signed URLs, personal hosts, tracking identifiers and private art. Discord receives the configured URL. The worker never uploads art. Parallel means more than one observed session. Both choices can be static or animated. Neither selection nor timing mirrors a desktop renderer. On rejected external media the process tries plain text and waits five minutes before retrying that image.
 4. Run `.\setup.ps1 install` in PowerShell 7. This starts the hidden worker now and creates the current user's CodexDiscordPresence startup shortcut. The hidden WScript launcher restarts on failure. The worker reads local configuration every poll. After changing Node's installation path rerun install.
 5. To stop and remove startup, run `.\setup.ps1 stop`. Allow a poll plus any pending RPC timeout for clearing. Stop leaves optional user-installed hooks and local configuration intact. Remove only the corresponding entries from hooks.json if used. No Discord sharing preference is changed.
 
@@ -41,9 +43,10 @@ When the standard Windows Codex CLI and control socket are present, the worker t
 The worker also reads runtime/feeds locally by default. Set feeds to false to disable this. No service listens for inbound requests. Run these from the actual working directory on the attached Windows machine. The helper uses CODEX_THREAD_ID from the current task environment. It fails closed if that identifier is missing.
 
 ```powershell
-node D:\codex-discord-presence\feed.mjs active
+# Set $PresenceDir to the installation directory first.
+node "$PresenceDir\feed.mjs" active
 # Refresh while actual work continues, at least every five minutes.
-node D:\codex-discord-presence\feed.mjs stop
+node "$PresenceDir\feed.mjs" stop
 ```
 
 A producer with an authoritative session list may instead pipe one complete JSON snapshot per source to `node feed.mjs snapshot`. Use UTC Unix milliseconds for time. Use stable opaque identifiers of 1 to 128 letters, digits, dots, underscores or hyphens. A group represents a single project. Omitted groups share an unknown bucket. Exclude private text, project names, paths and credentials. For example, the following illustrates the input shape with fictional IDs and a placeholder timestamp.
@@ -56,7 +59,9 @@ Only hashes and time reach disk. The worker merges duplicate session IDs with ho
 
 ## Artwork provenance
 
-The default Codex pet is bundled in the installed webview.asar under webview/assets/codex-spritesheet-v6.*.webp. The full atlas is 1536 by 2288 pixels, with a separate 1536 by 208 strip. The [OpenAI atlas composition script](https://github.com/openai/skills/blob/main/skills/.curated/hatch-pet/scripts/compose_atlas.py) defines an eight-column 192 by 208 cell format and nine conventional rows, including running on row 7. That script does not establish a live renderer API or a license for the bundled art. Do not publish the atlas. Configure approved standalone loops for working and parallel, or a static app key for fallback. A sprite atlas itself is not a standalone animated image.
+For a worked example, the built-in Null Signal pet (ID `null-signal`) uses OpenAI CDN file `null-signal-spritesheet-v4.webp`, 1536 by 1872 pixels. After visually inspecting the 192 by 208 cells, we used zero-based row 7 column 2 for the smiling laptop pose (`null-working`) and row 1 column 2 for the running pose (`null-parallel`). Each still has transparent padding and nearest-neighbor scaling to 672 by 672. The asset keys are examples for an application you control. Keep art and local settings out of Git.
+
+The monitor can compare `active_pet_id` from the Pets connector with the approved selection on each poll. The Windows worker has no direct connector access. Selection refresh is not currently wired into the monitor. On a change, disable stale art and map only approved assets for that ID. Never publish a sprite sheet, an arbitrary feed URL or a signed download link. Session count selects the pose independently of desktop animation.
 
 ### Owner-managed public labels
 
@@ -70,4 +75,4 @@ A local project needs a conventional exact checkout with a simple .git/config or
 
 Remote snapshots require a separate trusted mapping in verifiedRemote. The lookup key returned by remoteKey(entry) binds the hashes of source, thread ID and project group. The local value contains repository (owner/name) and label (same name with preferred capitalization). Map only observations independently associated with the public repository. Feed text cannot set a label or URL. Conflicting mappings within one group fail closed. Both local and remote names must match current public metadata for automatic links.
 
-The card shows compact project names and at most two public GitHub buttons. Additional names are shown as space permits with an overflow count. The worker writes only timestamp, activity type and acknowledgment flags to runtime/last-ack.json. This records the most recent acknowledged card, even after clearing. Refer to health.json for current status. Client rendering and button visibility can vary by viewer.
+The card shows compact project names and at most two public GitHub buttons. Additional names are shown as space permits with an overflow count. The worker writes only timestamp, activity type, numeric Discord image ID when available and acknowledgment flags to runtime/last-ack.json. This records the most recent acknowledged card, even after clearing. Refer to health.json for current status. Client rendering and button visibility can vary by viewer.

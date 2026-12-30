@@ -45,6 +45,7 @@ export class Rpc {
               this.pending.resolve({
                 type:data.data?.type,
                 proxy:data.data?.assets?.large_image?.startsWith('mp:')===true,
+                imageId:/^\d{17,20}$/.test(data.data?.assets?.large_image) ? data.data.assets.large_image : undefined,
                 hasImage:Boolean(data.data?.assets?.large_image),
                 hasButtons:Boolean(data.data?.buttons?.length),
                 hasURLs:Boolean(data.data?.metadata?.button_urls?.length)

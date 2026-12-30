@@ -133,7 +133,7 @@ test('reconnect after lost IPC without resending unchanged activity', {timeout:6
       if (buf.readUInt32LE()===0) socket.write(frame(1,{evt:'READY'}))
       else {
         calls++
-        socket.write(frame(1,{nonce:JSON.parse(buf.subarray(8)).nonce}))
+        socket.write(frame(1,{nonce:JSON.parse(buf.subarray(8)).nonce,data:{assets:{large_image:calls===1?'10000000000000001':'mp:external/example'}}}))
       }
     })
   })
@@ -142,13 +142,13 @@ test('reconnect after lost IPC without resending unchanged activity', {timeout:6
   const rpc=new Rpc('10000000000000000',[pipe])
   t.after(()=>{rpc.close();server.close()})
   const card={type:3,details:'Example'}
-  await rpc.update(card)
+  assert.equal((await rpc.update(card)).imageId,'10000000000000001')
   await rpc.update(card)
   assert.equal(calls,1)
   const closed=once(rpc.socket,'close')
   peer.destroy()
   await closed
-  await rpc.update(card)
+  assert.equal((await rpc.update(card)).imageId,undefined)
   assert.equal(calls,2)
   await rpc.update(null)
   assert.equal(calls,3)
