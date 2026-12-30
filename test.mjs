@@ -57,7 +57,7 @@ test('SQLite active, stale, archived and completed turns plus hook deduplication
 })
 test('real CLI, isolated mock pipe, fragmented READY, PONG, Watching and clear', {timeout:30000},async t=>{
   const dir=scratch(t)
-  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs']) fs.copyFileSync(f,path.join(dir,f))
+  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs','server.mjs']) fs.copyFileSync(f,path.join(dir,f))
   const pipe='\\\\.\\pipe\\presence-test-'+randomUUID()
   const frames=[]
   const server=net.createServer(socket=>{
@@ -107,4 +107,49 @@ test('real CLI, isolated mock pipe, fragmented READY, PONG, Watching and clear',
   assert.equal((await exited)[0],0)
   assert.ok(frames.some(f=>f.op===4))
   assert.deepEqual(frames.filter(f=>f.op===1).map(f=>f.data.args.activity),[{type:3,details:'Private projects (1)',state:'1 active session'},null])
+})
+
+test('read-only app-server adapter limits returned fields and observes parallel turns',async()=>{
+  const {Observer}=await import('./server.mjs')
+  const obs=new Observer('')
+  obs.connect=async()=>true
+  obs.call=async(method,params)=>{
+    if (method==='thread/loaded/list') return {data:['first','second','third']}
+    assert.equal(method,'thread/read')
+    assert.equal(params.includeTurns,false)
+    return {thread:{id:params.threadId,cwd:'confidential',preview:'hidden',status:{type:params.threadId==='third'?'idle':'active'}}}
+  }
+  const rows=await obs.snapshot()
+  assert.doesNotMatch(JSON.stringify(rows),/first|second|third|confidential|hidden/)
+  assert.deepEqual(activity(rows,{},Date.now()),{type:3,state:'2 active sessions',details:'Private projects (1)'})
+})
+test('reconnect after lost IPC without resending unchanged activity', {timeout:6000},async t=>{
+  const pipe='\\\\.\\pipe\\presence-test-'+randomUUID()
+  let calls=0, peer
+  const server=net.createServer(socket=>{
+    peer=socket
+    socket.on('error',()=>{})
+    socket.on('data',buf=>{
+      if (buf.readUInt32LE()===0) socket.write(frame(1,{evt:'READY'}))
+      else {
+        calls++
+        socket.write(frame(1,{nonce:JSON.parse(buf.subarray(8)).nonce}))
+      }
+    })
+  })
+  server.listen(pipe)
+  await once(server,'listening')
+  const rpc=new Rpc('10000000000000000',[pipe])
+  t.after(()=>{rpc.close();server.close()})
+  const card={type:3,details:'Example'}
+  await rpc.update(card)
+  await rpc.update(card)
+  assert.equal(calls,1)
+  const closed=once(rpc.socket,'close')
+  peer.destroy()
+  await closed
+  await rpc.update(card)
+  assert.equal(calls,2)
+  await rpc.update(null)
+  assert.equal(calls,3)
 })

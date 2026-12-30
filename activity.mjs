@@ -4,7 +4,7 @@ import {createHash, randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 
 export const ttl = 180000
-const digest = value => createHash('sha256').update(value).digest('hex')
+export const digest = value => createHash('sha256').update(value).digest('hex')
 const key = /^[a-f0-9]{64}$/
 const fresh = (time, now) => Number.isSafeInteger(time) && time <= now && time > now - ttl
 export function project(cwd) {

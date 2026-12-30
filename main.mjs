@@ -3,6 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {local,hooks,activity,save,project} from './activity.mjs'
+import {Observer} from './server.mjs'
 import {Rpc} from './rpc.mjs'
 
 const base=import.meta.dirname
@@ -12,11 +13,15 @@ const home=process.env.CODEX_HOME || path.join(os.homedir(),'.codex')
 function json(location) {
   try { return JSON.parse(fs.readFileSync(location,'utf8').replace(/^\uFEFF/,'')) } catch { return null }
 }
-function sample(cfg) {
+const observer=new Observer(home)
+async function sample(cfg) {
+  const observed=cfg.observeServer===false ? null : await observer.snapshot()
   const now=Date.now()
   let history='available', events=[]
   try { events=local(home,now) } catch { history='unavailable' }
   events.push(...hooks(path.join(run,'events'),now))
+  events.push(...(observed ?? []))
+  history+=observed ? ' + server' : ' / no server'
   const remote=cfg.remote===true ? json(path.join(run,'remote.json')) : null
   return {history,card:activity(events,cfg,now,remote)}
 }
@@ -48,7 +53,7 @@ async function start() {
       }
       if (configured(cfg)) {
         rpc ??= new Rpc(cfg.applicationId)
-        const {history,card}=sample(cfg)
+        const {history,card}=await sample(cfg)
         status=history+' / '+(card?'watching':'idle')
         try {
           if (card?.assets && card.assets.large_image===failedImage && Date.now()<retryAt) {
@@ -79,6 +84,7 @@ async function start() {
     }
     await sleep(6000)
   }
+  observer.close()
   if (rpc) {
     await rpc.update(null).catch(()=>{})
     rpc.close()
@@ -86,7 +92,8 @@ async function start() {
 }
 if (process.argv[2]==='--check') {
   const cfg=json(file) ?? {}
-  const {history,card}=sample(cfg)
+  const {history,card}=await sample(cfg)
+  observer.close()
   console.log(JSON.stringify({configured:configured(cfg),history,activity:card?.state ?? 'idle'}))
 } else if (process.argv[2]==='--project-key' && process.argv[3]) {
   console.log(project(path.resolve(process.argv[3])))

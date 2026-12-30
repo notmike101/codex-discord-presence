@@ -31,3 +31,7 @@ Only locally observable events count. A cloud conversation alone produces no loc
 Run `node --test test.mjs` in the project directory. Tests use temporary fixtures and redirect the child worker to an isolated named pipe. See [operational handoff](HANDOFF.md).
 
 Discord documents [external GIF, animated WebP and AVIF support](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence#setting-assets) and [desktop RPC](https://docs.discord.com/developers/topics/rpc). Artwork uploaded to the app is static. Client animation settings and rendering can vary.
+
+### Existing Codex app server
+
+When the standard Windows Codex CLI and control socket are present, the worker tries `codex app-server proxy`. It calls [thread/loaded/list and thread/read](https://developers.openai.com/codex/app-server/) for up to 50 loaded threads without turn history. The metadata response may include a preview. Only runtime active/idle status, hashed identifiers and hashed directories survive the read. No thread is resumed, started or subscribed to. The adapter never starts a server. When unavailable, it retries after two minutes and the other readers continue. Set observeServer to false to disable this adapter. Sessions outside that server still need local records, trusted hooks or the aggregate feed.
