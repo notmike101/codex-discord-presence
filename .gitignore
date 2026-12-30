@@ -1,0 +1,10 @@
+*
+!.gitignore
+!*.mjs
+!*.ps1
+!*.vbs
+!*.md
+!config.example.json
+!package.json
+runtime/
+node_modules/

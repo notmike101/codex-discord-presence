@@ -1,0 +1,33 @@
+# Codex Discord Presence
+
+A Windows background process publishes one Watching activity over Discord Desktop's local named pipe. No listening socket, web server, UI, bot token, user token or additional npm packages. Requires Node 24+ with node:sqlite and PowerShell 7 for setup. Each six-second poll updates only changed content. Idle clears this process's card and disconnects.
+
+## One-time setup
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), use an application you control or create one with the desired public display name. Copy only its numeric Application ID from General Information. No bot, OAuth secret or invite is needed.
+2. From this directory copy config.example.json to config.json if absent. Set applicationId as a quoted string. Leave publicProjects empty for anonymous reporting. Run `node main.mjs --check` for a local aggregate with no Discord connection.
+3. Optionally set art.working and art.parallel to authorized public HTTPS image URLs or lower-case Discord app asset keys. Set art.fallback to a static key for missing choices. Avoid signed URLs, personal hosts, tracking identifiers and private art. Discord receives the configured URL. The worker never uploads art. Parallel means more than one observed session. These are activity-driven loops. Neither selection nor timing mirrors a desktop renderer. On rejected external media the process tries plain text and waits five minutes before retrying that image.
+4. Run `.\setup.ps1 install` in PowerShell 7. This starts the hidden worker now and creates the current user's CodexDiscordPresence startup shortcut. The hidden WScript launcher restarts on failure. The worker reads local configuration every poll. After changing Node's installation path rerun install.
+5. To stop and remove startup, run `.\setup.ps1 stop`. Allow a poll plus any pending RPC timeout for clearing. Stop leaves optional user-installed hooks and local configuration intact. Remove only the corresponding entries from hooks.json if used. No Discord sharing preference is changed.
+
+### Privacy and coverage
+
+Only explicitly allowlisted exact working directories can show a label. Run `node main.mjs --project-key "D:\Example"` locally and put its output as a key in publicProjects with a manually approved public label. Check ownership and visibility first. Remove the entry before reusing the directory or changing visibility. Subdirectories require their own entry. Windows path normalization is case-insensitive. All other directory keys group into **Private projects (N)**. Multiple worktrees may count separately. Missing hook directories share one anonymous bucket. No title, command, tool payload, path, session ID or project hash goes to Discord. The Discord application name, counts, approved labels, optional art, and process ID for RPC are visible to Discord.
+
+The optional, version-dependent local adapter opens thread_history_1.sqlite and state_5.sqlite under CODEX_HOME or ~/.codex read-only. It selects active-turn metadata, item timestamps and working directories only. It ignores archived, superseded and completed turns and expires evidence after three minutes. Long silent runs can disappear. Interrupted runs can linger until expiry. Unsupported schemas fail closed and leave hooks usable. Health transitions are recorded in runtime/health.json. This file is not a heartbeat.
+
+### Optional lifecycle hooks
+
+Run `.\setup.ps1 hooks` to generate hooks.local.json. With authorization, merge its hooks into the corresponding arrays of CODEX_HOME/hooks.json, preserving other hooks. If none exists, copy the generated file as hooks.json. Review and trust the entries in Codex using /hooks. See [Codex hooks](https://developers.openai.com/codex/hooks/). Regenerate and review after moving Node or this directory.
+
+Hook stdin can contain sensitive content. The hook reads it in memory, writes only hashed session and directory keys, event time and active flag to runtime/events, and produces no output. These hashes are pseudonyms, not secrets. Protect local file access. The running worker removes event files older than one day. Stop and SessionEnd supersede older evidence. Tool events refresh activity. Both adapters use the same session digest to deduplicate.
+
+### Doot and remote sessions
+
+Only locally observable events count. A cloud conversation alone produces no local signal here. For an already trusted external aggregator, set remote to true and atomically replace runtime/remote.json with a snapshot like `{"time":1790000000000,"sessions":3,"projects":2}`. Use current Unix milliseconds. Only counts are consumed. The producer must exclude local duplicates and deduplicate remote hosts before exporting. All remote projects are anonymous. A future, stale or invalid snapshot is ignored. This project neither installs a remote collector nor opens a network endpoint.
+
+### Verification
+
+Run `node --test test.mjs` in the project directory. Tests use temporary fixtures and redirect the child worker to an isolated named pipe. See [operational handoff](HANDOFF.md).
+
+Discord documents [external GIF, animated WebP and AVIF support](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence#setting-assets) and [desktop RPC](https://docs.discord.com/developers/topics/rpc). Artwork uploaded to the app is static. Client animation settings and rendering can vary.

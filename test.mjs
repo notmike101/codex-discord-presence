@@ -1,0 +1,110 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import net from 'node:net'
+import {spawn,spawnSync} from 'node:child_process'
+import {once} from 'node:events'
+import {randomUUID} from 'node:crypto'
+import {DatabaseSync} from 'node:sqlite'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {activity,hook,hooks,project,local,ttl,save} from './activity.mjs'
+import {Rpc,frame} from './rpc.mjs'
+
+const now=Date.now()
+const root=path.join(import.meta.dirname,'runtime')
+function scratch(t) {
+  fs.mkdirSync(root,{recursive:true})
+  const dir=fs.mkdtempSync(path.join(root,'test-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  return dir
+}
+const event=(id,dir)=>({id,project:project(dir),time:now,active:true})
+test('anonymous grouping, exact allowlist, aggregate art and no dynamic fields',()=>{
+  const cfg={publicProjects:{[project('D:\\Sample')]:'Example'},art:{parallel:'https://example.org/pet.gif'}}
+  const card=activity([event('a','D:\\sample'),event('b','private'),event('c','private'),event('d','D:\\sample\\private')],cfg,now)
+  assert.deepEqual(card,{type:3,details:'Private projects (2) | Example',state:'4 active sessions',assets:{large_image:cfg.art.parallel,large_text:'4 active sessions'}})
+  assert.equal(activity([event('b','private')],{art:{working:'file:///secret'}},now).assets,undefined)
+  assert.throws(()=>new Rpc(''))
+  const events=Array.from({length:100},(_,i)=>event(i,'p'+i))
+  for(const e of events) cfg.publicProjects[e.project]='Example project '+e.id
+  assert.ok(activity(events,cfg,now).details.length<=128)
+})
+test('remote opt-in, counts only, timeout and clock skew',()=>{
+  const feed={sessions:3,projects:2,time:now,name:'secret'}
+  assert.equal(activity([],{},now,feed),null)
+  assert.deepEqual(activity([],{remote:true},now,feed),{type:3,state:'3 active sessions',details:'Private projects (2)'})
+  for(const time of [now-ttl,now+1]) assert.equal(activity([],{remote:true},now,{...feed,time}),null)
+})
+test('SQLite active, stale, archived and completed turns plus hook deduplication',t=>{
+  const dir=scratch(t)
+  let db=new DatabaseSync(path.join(dir,'state_5.sqlite'))
+  db.exec("CREATE TABLE threads(id,cwd,archived); INSERT INTO threads VALUES ('a','secret',0),('b','other',0),('c','hidden',1)")
+  db.close()
+  db=new DatabaseSync(path.join(dir,'thread_history_1.sqlite'))
+  db.exec("CREATE TABLE thread_turns(thread_id,turn_id,started_at,status,completed_at,rollout_ordinal); CREATE TABLE thread_items(thread_id,turn_id,created_at_ms,completed_at_ms,started_at_ms); INSERT INTO thread_turns VALUES ('a',1,0,'inProgress',NULL,1),('b',2,0,'inProgress',NULL,2),('c',3,0,'inProgress',NULL,3)")
+  for (const [id,n] of [['a',1],['c',3]]) db.prepare('INSERT INTO thread_items VALUES(?,?,?,NULL,NULL)').run(id,n,now)
+  const rows=local(dir,now)
+  assert.equal(rows.length,1)
+  assert.deepEqual(local(dir,now+ttl),[])
+  hook(dir,{session_id:'a',cwd:'secret',hook_event_name:'PostToolUse',prompt:'sensitive'},now)
+  assert.equal(activity([...rows,...hooks(dir,now)],{},now).state,'1 active session')
+  hook(dir,{session_id:'a',cwd:'secret',hook_event_name:'Stop'},now)
+  assert.equal(activity([...rows,...hooks(dir,now)],{},now),null)
+  db.exec("INSERT INTO thread_turns VALUES('a',4,0,'completed',1,4)")
+  db.close()
+  assert.deepEqual(local(dir,now),[])
+})
+test('real CLI, isolated mock pipe, fragmented READY, PONG, Watching and clear', {timeout:30000},async t=>{
+  const dir=scratch(t)
+  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs']) fs.copyFileSync(f,path.join(dir,f))
+  const pipe='\\\\.\\pipe\\presence-test-'+randomUUID()
+  const frames=[]
+  const server=net.createServer(socket=>{
+    socket.on('error',()=>{})
+    let buf=Buffer.alloc(0)
+    socket.on('data',chunk=>{
+      buf=Buffer.concat([buf,chunk])
+      while(buf.length>=8 && buf.length>=8+buf.readUInt32LE(4)) {
+        const op=buf.readUInt32LE(),end=8+buf.readUInt32LE(4)
+        const data=JSON.parse(buf.subarray(8,end))
+        buf=buf.subarray(end)
+        frames.push({op,data})
+        if(op===0) {
+          const ready=frame(1,{evt:'READY'})
+          socket.write(ready.subarray(0,3))
+          setTimeout(()=>socket.write(Buffer.concat([ready.subarray(3),frame(3,{ping:1})])),20)
+        } else if(op===1) socket.write(frame(1,{nonce:data.nonce}))
+      }
+    })
+  })
+  server.listen(pipe)
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const rpc=new Rpc('10000000000000000',[pipe])
+  await assert.rejects(rpc.update({type:0}))
+  // Redirect every connection in the isolated copy, never target Discord.
+  fs.writeFileSync(path.join(dir,'mock.mjs'),"import net from 'node:net';const connect=net.createConnection;net.createConnection=()=>connect("+JSON.stringify(pipe)+")")
+  const options={cwd:dir,windowsHide:true,env:{...process.env,CODEX_HOME:dir}}
+  const send=name=>{
+    const r=spawnSync(process.execPath,['hook.mjs'],{...options,input:JSON.stringify({session_id:'synthetic',cwd:'concealed',hook_event_name:name,prompt:'sensitive'})})
+    assert.equal(r.status,0)
+    assert.equal(r.stdout.length,0)
+  }
+  send('UserPromptSubmit')
+  const events=path.join(dir,'runtime','events')
+  assert.doesNotMatch(fs.readFileSync(path.join(events,fs.readdirSync(events)[0]),'utf8'),/synthetic|concealed|sensitive/)
+  save(path.join(dir,'config.json'),{applicationId:'10000000000000000'})
+  const enabled=path.join(dir,'runtime','enabled')
+  save(enabled,true)
+  const child=spawn(process.execPath,['--import','./mock.mjs','main.mjs'],options)
+  const exited=once(child,'exit')
+  t.after(()=>{if(child.exitCode===null) child.kill()})
+  for(let i=0;i<50&&!frames.some(f=>f.op===1);i++) await sleep(100)
+  send('Stop')
+  for(let i=0;i<100&&frames.filter(f=>f.op===1).length<2;i++) await sleep(100)
+  fs.unlinkSync(enabled)
+  assert.equal((await exited)[0],0)
+  assert.ok(frames.some(f=>f.op===4))
+  assert.deepEqual(frames.filter(f=>f.op===1).map(f=>f.data.args.activity),[{type:3,details:'Private projects (1)',state:'1 active session'},null])
+})
