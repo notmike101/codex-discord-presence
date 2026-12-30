@@ -2,14 +2,14 @@ import {gitOrigin} from './public.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {digest,save,snapshotTtl} from './activity.mjs'
+import {digest,save,snapshotTtl,project as directoryKey} from './activity.mjs'
 
 const valid = value=>typeof value==='string' && /^[\w.-]{1,128}$/.test(value)
 const hash = value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
 
 // A source owns one complete snapshot. Replacing it drops omitted sessions.
 // Stable IDs deduplicate across sources and with native hooks. No feed label is public.
-export function publish(dir,{source,sessions,time},now=Date.now()) {
+export function publish(dir,{source,sessions,time},now=Date.now(),localDirectory) {
   if (!valid(source) || !Array.isArray(sessions) || sessions.length>100 ||
       !Number.isSafeInteger(time) || time>now || time<=now-snapshotTtl) throw Error('Invalid snapshot')
   const file=path.join(dir,digest(source)+'.json')
@@ -23,7 +23,7 @@ export function publish(dir,{source,sessions,time},now=Date.now()) {
     let git
     if (key!=null) git=hash(key) && url==null ? key : false
     else if (url!=null) git=gitOrigin(url) ?? false
-    const project=digest('anonymous-feed:'+ (item.group ?? (git || 'unknown')))
+    const project=localDirectory ? directoryKey(localDirectory) : digest('anonymous-feed:'+ (item.group ?? (git || 'unknown')))
     rows.set(id,{id,git,project})
   }
   if (fs.existsSync(file) && JSON.parse(fs.readFileSync(file,'utf8')).time>time) throw Error('Old snapshot')
@@ -59,7 +59,7 @@ if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta
     if (mode==='active' || mode==='stop') {
       const id=process.env.CODEX_THREAD_ID
       if (!valid(id)) throw Error()
-      data={source:'doot.'+digest(id),sessions:mode==='stop'?[]:[{id,group:digest(path.resolve('.').toLowerCase())}],time:Date.now()}
+      data={source:'doot.'+digest(id),sessions:mode==='stop'?[]:[{id}],time:Date.now()}
     } else if (mode==='snapshot') {
       let input=''
       process.stdin.setEncoding('utf8')
@@ -69,7 +69,7 @@ if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta
       }
       data=JSON.parse(input)
     } else throw Error()
-    publish(path.join(import.meta.dirname,'runtime','feeds'),data)
+    publish(path.join(import.meta.dirname,'runtime','feeds'),data,Date.now(),mode==='active'?process.cwd():undefined)
   } catch {
     console.error('Presence snapshot rejected')
     process.exitCode=1

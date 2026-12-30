@@ -47,6 +47,11 @@ export class Rpc {
                 proxy:data.data?.assets?.large_image?.startsWith('mp:')===true,
                 imageId:/^\d{17,20}$/.test(data.data?.assets?.large_image) ? data.data.assets.large_image : undefined,
                 hasImage:Boolean(data.data?.assets?.large_image),
+                displayMatched:this.pending.display===1 ? data.data?.status_display_type===1 : undefined,
+                tooltipMatched:this.pending.tooltip ? this.pending.tooltip===data.data?.assets?.large_text : undefined,
+                stateMatched:this.pending.state ? this.pending.state===data.data?.state : undefined,
+                startMatched:this.pending.start ? data.data?.timestamps?.start===this.pending.start*1000 : undefined,
+                detailsLinkMatched:this.pending.link ? data.data?.details_url===this.pending.link : undefined,
                 buttonCount:data.data?.buttons?.length,
                 urlCount:data.data?.metadata?.button_urls?.length,
                 hasButtons:Boolean(data.data?.buttons?.length),
@@ -66,7 +71,9 @@ export class Rpc {
     let timer
     try {
       return await new Promise((resolve,reject)=>{
-        this.pending={resolve,reject,nonce:data.nonce}
+        this.pending={resolve,reject,nonce:data.nonce,start:data.args?.activity?.timestamps?.start,
+          link:data.args?.activity?.details_url,display:data.args?.activity?.status_display_type,
+          tooltip:data.args?.activity?.assets?.large_text,state:data.args?.activity?.state}
         timer=setTimeout(()=>reject(Error('Timeout')),3000)
         this.socket.write(frame(op,data))
       })

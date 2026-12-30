@@ -93,7 +93,9 @@ export function remoteLabel(entry,cfg) {
   if (!record || !/^[A-Za-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(record.repository)) return
   if (typeof record.label==='string' && record.label.toLowerCase()===record.repository.split('/')[1].toLowerCase()) return record.label
 }
-export function activity(events, cfg, now, remote, verified=new Map()) {
+// Keep the elapsed clock and the button page independent. A missed observation
+// window must never count as evidence of continuous work.
+export function activity(events, cfg, now, remote, verified=new Map(), view={}) {
   const latest = new Map()
   for (const e of events) {
     // Retain stop records until all earlier monitor snapshots have expired.
@@ -132,16 +134,51 @@ export function activity(events, cfg, now, remote, verified=new Map()) {
     privateCount += remote.projects
     sessions += remote.sessions
   }
-  if (!sessions) return null
-  const parts = privateCount ? ['Private projects ('+privateCount+')'] : []
-  const sorted = [...names].sort()
-  while (sorted.length && [...parts,sorted[0]].join(' | ').length<=110) parts.push(sorted.shift())
-  if (sorted.length) parts.push('+'+sorted.length+' more')
-  const card = {type:3,details:parts.join(' | '),state:sessions+' active session'+(sessions===1?'':'s')}
-  const buttons=[...names].filter(name=>links.has(name)).slice(0,2).map(name=>({label:name.slice(0,32),url:links.get(name)}))
+  if (!sessions) {
+    view.last=undefined
+    return null
+  }
+  const projects=[...new Map([...names].sort().map(name=>[links.get(name),name])).values()]
+  const membership=JSON.stringify(projects.map(name=>links.get(name)))
+  const interrupted=view.last===undefined || now<view.last || now-view.last>30000
+  if (interrupted) view.start=Math.floor(now/1000)
+  if (interrupted || membership!==view.membership) {
+    view.membership=membership
+    view.pageStart=now
+  }
+  view.last=now
+  const offset=projects.length>2 ? (2*Math.floor((now-view.pageStart)/60000))%projects.length : 0
+  const ordered=projects.slice(offset).concat(projects.slice(0,offset))
+  const buttons=ordered.slice(0,2).map(name=>({
+    label:name.length<=32 ? name : name.slice(0,19)+'...'+name.slice(-10),
+    url:links.get(name)
+  }))
+  const parts=privateCount ? ['Private projects ('+privateCount+')'] : []
+  // Keep details stable when everything fits. Otherwise show the current pair first.
+  if ([...parts,...projects].join(' | ').length<=128) parts.push(...projects)
+  else {
+    let shown=0
+    for (const name of ordered) {
+      if ([...parts,name].join(' | ').length>110) break
+      parts.push(name)
+      shown++
+    }
+    parts.push('+'+(projects.length-shown)+' more')
+  }
+  const count=projects.length+privateCount
+  const state='Codex · '+sessions+' active session'+(sessions===1?'':'s')+' · '+count+' project'+(count===1?'':'s')
+  const card={type:3,status_display_type:1,details:parts.join(' | '),state}
   if (buttons.length) card.buttons=buttons
+  if (projects.length===1 && !privateCount) card.details_url=buttons[0].url
+  card.timestamps={start:view.start}
   const art = cfg.art ?? {}
   const asset = (sessions>1 && image(art.parallel)) || image(art.working) || image(art.fallback)
-  if (asset) card.assets = {large_image:asset,large_text:card.state}
+  if (asset) {
+    const pose=art.nullSignal===true ? 'Null Signal · '+(sessions>1 && asset===art.parallel?'Running':'At the laptop')+' · ' : ''
+    const summary=[]
+    if (projects.length) summary.push(projects.length+' public')
+    if (privateCount) summary.push(privateCount+' private')
+    card.assets={large_image:asset,large_text:pose+summary.join(' / ')+(count===1?' project':' projects')}
+  }
   return card
 }

@@ -16,6 +16,7 @@ function json(location) {
   try { return JSON.parse(fs.readFileSync(location,'utf8').replace(/^\uFEFF/,'')) } catch { return null }
 }
 const observer=new Observer(home)
+const view={}
 async function sample(cfg) {
   const observed=cfg.observeServer===false ? null : await observer.snapshot()
   const now=Date.now()
@@ -27,7 +28,7 @@ async function sample(cfg) {
   history+=observed ? ' + server' : ' / no server'
   const remote=cfg.remote===true ? json(path.join(run,'remote.json')) : null
   const verified=events.some(e=>e.active && (e.repo || e.privateOnly)) ? await catalogue(cfg.githubOwner) : new Map()
-  return {history,card:activity(events,cfg,Date.now(),remote,verified)}
+  return {history,card:activity(events,cfg,Date.now(),remote,verified,view)}
 }
 function configured(cfg) {
   return typeof cfg?.applicationId==='string' && /^\d{17,20}$/.test(cfg.applicationId)
@@ -42,6 +43,7 @@ async function start() {
   }
   fs.writeFileSync(lock,String(process.pid),{flag:'wx'})
   process.on('exit',()=>{if(json(lock)===process.pid) fs.unlinkSync(lock)})
+  let basic=false
   let rpc, stopping=false, lastStatus, failedImage, retryAt=0
   const stop=()=>{stopping=true}
   process.on('SIGINT',stop)
@@ -60,7 +62,17 @@ async function start() {
         const {history,card}=await sample(cfg)
         status=history+' / '+(card?'watching':'idle')
         const send=async value=>{
-          const ack=await rpc.update(value)
+          const plainFields=()=>{
+            const {status_display_type,details_url,timestamps,...compatible}=value
+            return compatible
+          }
+          let ack
+          try { ack=await rpc.update(basic && value ? plainFields() : value) }
+          catch (error) {
+            if (basic || !value || error.message!=='Discord error') throw error
+            ack=await rpc.update(plainFields())
+            basic=true
+          }
           if (ack && value) save(path.join(run,"last-ack.json"),{time:Date.now(),...ack})
           if (ack && value?.assets && !ack.hasImage) throw Error('Missing asset')
           if (ack && value?.assets?.large_image.startsWith('https://') && !ack.proxy)
@@ -103,7 +115,7 @@ if (process.argv[2]==='--check') {
   const cfg=json(file) ?? {}
   const {history,card}=await sample(cfg)
   observer.close()
-  console.log(JSON.stringify({configured:configured(cfg),history,activity:card?.state ?? 'idle'}))
+  console.log(JSON.stringify({configured:configured(cfg),history,activity:card?.state.split(' · ')[1] ?? 'idle'}))
 } else if (process.argv[2]==='--project-key' && process.argv[3]) {
   console.log(project(path.resolve(process.argv[3])))
 } else {

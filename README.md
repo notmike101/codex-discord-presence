@@ -85,4 +85,19 @@ Prefer computing gitOrigin(originUrl) with public.mjs on the source host and sen
 
 Without authoritative Git metadata, remote snapshots require a separate trusted mapping in verifiedRemote. The lookup key returned by remoteKey(entry) binds the hashes of source, thread ID and project group. The local value contains repository (owner/name) and label (same name with preferred capitalization). Map only observations independently associated with the public repository. Feed text cannot set a label or URL. Conflicting mappings within one group fail closed. Both local and remote names must match current public metadata for automatic links.
 
-The card shows compact project names and at most two public GitHub buttons. Additional names are shown as space permits with an overflow count. The worker writes only timestamp, activity type, numeric Discord image ID when available, button and URL counts and acknowledgment flags to runtime/last-ack.json. This records the most recent acknowledged card, even after clearing. Refer to health.json for current status. Client rendering and button visibility can vary by viewer.
+### Discord card behavior
+
+An example with three sessions across two public projects and the optional Null Signal artwork looks like this.
+
+> **Watching Codex**<br>
+> atlas | lighthouse<br>
+> Codex · 3 active sessions · 2 projects<br>
+> [atlas] [lighthouse]
+
+The repository names above are fictional. The member list requests the state line through `status_display_type: 1`. The activity remains Watching (type 3). Set `art.nullSignal` to true only when using the matching poses to add the hover text **Null Signal · Running · 2 public projects**. A single session uses the laptop pose. Other images get a workload summary without pet branding. When a client rejects the extra display fields, the worker retries with a simpler Watching payload. Clients choose which fields they render.
+
+[Discord activities](https://docs.discord.com/developers/events/gateway-events#activity-object-activity-structure) allow two buttons. One or two verified repositories keep their buttons. For larger sets the worker advances two places through the sorted names every minute, wrapping at the end. A change in public membership resets the rotation. When all names cannot fit, details prioritize the current pair and show an overflow count. Only a single public project with no anonymous groups gets a clickable details URL. The image and session count have no link targets.
+
+Elapsed time starts when this worker first observes continuous activity. It resets after idle, a restart or an observation gap over 30 seconds. It measures the aggregate activity window. It does not recover individual task start times. Discord advances the clock locally. The worker sends no end time or periodic clock updates.
+
+The worker writes only timestamp, activity type, numeric Discord image ID when available, button and URL counts and acknowledgment flags to runtime/last-ack.json. This records the most recent acknowledged card, even after clearing. Refer to health.json for current status. Client rendering and button visibility can vary by viewer.

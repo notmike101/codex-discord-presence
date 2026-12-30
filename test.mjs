@@ -23,7 +23,7 @@ const event=(id,dir)=>({id,project:project(dir),time:now,active:true})
 test('anonymous grouping, retired path labels, aggregate art and no dynamic fields',()=>{
   const cfg={publicProjects:{[project('D:\\Sample')]:'Example'},art:{parallel:'https://example.org/pet.gif'}}
   const card=activity([event('a','D:\\sample'),event('b','private'),event('c','private'),event('d','D:\\sample\\private')],cfg,now)
-  assert.deepEqual(card,{type:3,details:'Private projects (3)',state:'4 active sessions',assets:{large_image:cfg.art.parallel,large_text:'4 active sessions'}})
+  assert.deepEqual(card,{type:3,status_display_type:1,timestamps:{start:Math.floor((now)/1000)},details:'Private projects (3)',state:'Codex · 4 active sessions · 3 projects',assets:{large_image:cfg.art.parallel,large_text:'3 private projects'}})
   assert.equal(activity([event('b','private')],{art:{working:'file:///secret'}},now).assets,undefined)
   assert.throws(()=>new Rpc(''))
   const events=Array.from({length:100},(_,i)=>event(i,'p'+i))
@@ -35,7 +35,7 @@ test('anonymous grouping, retired path labels, aggregate art and no dynamic fiel
 test('remote opt-in, counts only, timeout and clock skew',()=>{
   const feed={sessions:3,projects:2,time:now,name:'secret'}
   assert.equal(activity([],{},now,feed),null)
-  assert.deepEqual(activity([],{remote:true},now,feed),{type:3,state:'3 active sessions',details:'Private projects (2)'})
+  assert.deepEqual(activity([],{remote:true},now,feed),{type:3,status_display_type:1,timestamps:{start:Math.floor((now)/1000)},state:'Codex · 3 active sessions · 2 projects',details:'Private projects (2)'})
   for(const time of [now-ttl,now+1]) assert.equal(activity([],{remote:true},now,{...feed,time}),null)
 })
 test('SQLite active, stale, archived and completed turns plus hook deduplication',t=>{
@@ -50,7 +50,7 @@ test('SQLite active, stale, archived and completed turns plus hook deduplication
   assert.equal(rows.length,1)
   assert.deepEqual(local(dir,now+ttl),[])
   hook(dir,{session_id:'a',cwd:'secret',hook_event_name:'PostToolUse',prompt:'sensitive'},now)
-  assert.equal(activity([...rows,...hooks(dir,now)],{},now).state,'1 active session')
+  assert.equal(activity([...rows,...hooks(dir,now)],{},now).state,'Codex · 1 active session · 1 project')
   hook(dir,{session_id:'a',cwd:'secret',hook_event_name:'Stop'},now)
   assert.equal(activity([...rows,...hooks(dir,now)],{},now),null)
   db.exec("INSERT INTO thread_turns VALUES('a',4,0,'completed',1,4)")
@@ -108,7 +108,9 @@ test('real CLI, isolated mock pipe, fragmented READY, PONG, Watching and clear',
   fs.unlinkSync(enabled)
   assert.equal((await exited)[0],0)
   assert.ok(frames.some(f=>f.op===4))
-  assert.deepEqual(frames.filter(f=>f.op===1).map(f=>f.data.args.activity),[{type:3,details:'Private projects (1)',state:'1 active session'},null])
+  const cards=frames.filter(f=>f.op===1).map(f=>f.data.args.activity)
+  assert.ok(cards[0].timestamps.start>=Math.floor(now/1000) && cards[0].timestamps.start<=Math.floor(Date.now()/1000))
+  assert.deepEqual(cards,[{type:3,status_display_type:1,details:'Private projects (1)',state:'Codex · 1 active session · 1 project',timestamps:{start:cards[0].timestamps.start}},null])
 })
 
 test('read-only app-server adapter limits returned fields and observes parallel turns',async()=>{
@@ -123,7 +125,8 @@ test('read-only app-server adapter limits returned fields and observes parallel 
   }
   const rows=await obs.snapshot()
   assert.doesNotMatch(JSON.stringify(rows),/first|second|third|confidential|hidden/)
-  assert.deepEqual(activity(rows,{},Date.now()),{type:3,state:'2 active sessions',details:'Private projects (1)'})
+  const sampled=Date.now()
+  assert.deepEqual(activity(rows,{},sampled),{type:3,status_display_type:1,timestamps:{start:Math.floor((sampled)/1000)},state:'Codex · 2 active sessions · 1 project',details:'Private projects (1)'})
 })
 test('reconnect after lost IPC without resending unchanged activity', {timeout:6000},async t=>{
   const pipe='\\\\.\\pipe\\presence-test-'+randomUUID()
@@ -166,12 +169,12 @@ test('per-source snapshots deduplicate, expire independently and force private g
   const rows=feeds(dir,now+1)
   assert.equal(rows.length,3)
   const cfg={publicProjects:{[rows[0].project]:'forbidden'}}
-  assert.deepEqual(activity(rows,cfg,now+1),{type:3,state:'2 active sessions',details:'Private projects (1)'})
+  assert.deepEqual(activity(rows,cfg,now+1),{type:3,status_display_type:1,timestamps:{start:Math.floor((now+1)/1000)},state:'Codex · 2 active sessions · 1 project',details:'Private projects (1)'})
   assert.equal(feeds(dir,now+snapshotTtl).length,2)
   assert.equal(activity(feeds(dir,now+snapshotTtl+1),cfg,now+snapshotTtl+1),null)
   for (const file of fs.readdirSync(dir)) assert.doesNotMatch(file+fs.readFileSync(path.join(dir,file),'utf8'),/classified|west|east|unit1|unit2/)
   publish(dir,{...two,time:now+2,sessions:[]},now+2)
-  assert.equal(activity(feeds(dir,now+2),cfg,now+2).state,'1 active session')
+  assert.equal(activity(feeds(dir,now+2),cfg,now+2).state,'Codex · 1 active session · 1 project')
   assert.throws(()=>publish(dir,two,now+3))
   assert.throws(()=>publish(dir,one,now-1))
   assert.throws(()=>publish(dir,{...one,source:'../outside'},now))
@@ -187,11 +190,11 @@ test('feed CLI takes current thread from environment without exposing it',async 
   const {feeds}=await import('./feed.mjs')
   const sample=()=>activity([...feeds(path.join(dir,'runtime','feeds'),Date.now()),...hooks(path.join(dir,'events'),Date.now())],{},Date.now())
   for (const id of ['one','two','one']) assert.equal(run('active',id).status,0)
-  assert.equal(sample().state,'2 active sessions')
+  assert.equal(sample().state,'Codex · 2 active sessions · 1 project')
   hook(path.join(dir,'events'),{session_id:'one',hook_event_name:'PostToolUse',cwd:dir},Date.now())
-  assert.equal(sample().state,'2 active sessions')
+  assert.equal(sample().state,'Codex · 2 active sessions · 1 project')
   hook(path.join(dir,'events'),{session_id:'one',hook_event_name:'Stop'},Date.now())
-  assert.equal(sample().state,'1 active session')
+  assert.equal(sample().state,'Codex · 1 active session · 1 project')
   assert.equal(run('stop','two').status,0)
   assert.equal(sample(),null)
   assert.equal(run('active','').status,1)
@@ -206,18 +209,18 @@ test('five-minute monitor tolerates jitter while native activity stays short and
   signal('PreToolUse',now)
   assert.equal(card(now+180000),null)
   publish(dir,data,now)
-  assert.equal(card(now+390000).state,'1 active session')
+  assert.equal(card(now+390000).state,'Codex · 1 active session · 1 project')
   assert.equal(card(now+420000),null)
   assert.throws(()=>publish(dir,data,now+420000))
   signal('Stop',now)
   assert.equal(card(now),null)
   assert.equal(card(now+390000),null)
   signal('PostToolUse',now+1)
-  assert.equal(card(now+1).state,'1 active session')
+  assert.equal(card(now+1).state,'Codex · 1 active session · 1 project')
   signal('SessionEnd',now+2)
   assert.equal(card(now+390000),null)
   publish(dir,{...data,time:now+391000},now+391000)
-  assert.equal(card(now+391000).state,'1 active session')
+  assert.equal(card(now+391000).state,'Codex · 1 active session · 1 project')
   publish(dir,{...data,time:now+392000,sessions:[]},now+392000)
   assert.equal(card(now+392000),null)
   assert.deepEqual(feeds(dir,now+392000+86400001),[])
@@ -251,7 +254,7 @@ test('only owner public repos are linked, at most two buttons',async()=>{
   assert.equal(verified.size,3)
   const card=activity(['one','two','three','work'].map(n=>({...event(n,n),repo:fingerprint('owner/'+n)})),{},now,null,verified)
   assert.equal(card.details,'Private projects (1) | one | three | two')
-  assert.deepEqual(card.buttons.map(b=>b.url),['https://github.com/owner/one','https://github.com/owner/two'])
+  assert.deepEqual(card.buttons.map(b=>b.url),['https://github.com/owner/one','https://github.com/owner/three'])
 })
 
 test('trusted Git metadata requires a current public match and stores no origin',async t=>{
@@ -297,8 +300,70 @@ test('visibility loss and offline refresh remove links without losing session ev
     mode=next
     const card=await sample()
     if(next==='public') assert.equal(card.details,'widget')
-    else assert.deepEqual(card,{type:3,details:'Private projects (1)',state:'1 active session'})
+    else assert.deepEqual(card,{type:3,status_display_type:1,timestamps:{start:Math.floor((at)/1000)},details:'Private projects (1)',state:'Codex · 1 active session · 1 project'})
   }
   at=now+snapshotTtl
   assert.equal(await sample(),null)
+})
+
+test('button rotation is fair, stable, and resets on visibility changes and idle',()=>{
+  const view={}
+  const names=['alpha','beta','gamma']
+  const verified=new Map(names.map(name=>[name,'owner/'+name]))
+  const sample=(ms,list=names)=>activity(list.map(name=>({...event(name,name),repo:name,time:now+ms})),
+    {},now+ms,null,verified,view)
+  const start=sample(0)
+  const visits=new Map(names.map(name=>[name,0]))
+  for(let ms=0;ms<180000;ms+=6000) {
+    const card=sample(ms,[...names].reverse())
+    if(ms<60000) assert.deepEqual(card,start)
+    assert.equal(card.details_url,undefined)
+    assert.equal(card.timestamps.start,start.timestamps.start)
+    assert.equal(card.buttons.length,2)
+    for(const b of card.buttons) {
+      assert.equal(b.url,'https://github.com/owner/'+b.label)
+      visits.set(b.label,visits.get(b.label)+1)
+    }
+  }
+  assert.deepEqual([...visits.values()],[20,20,20])
+  verified.delete('beta')
+  const mixed=sample(180000)
+  assert.deepEqual(mixed.buttons.map(b=>b.label),['alpha','gamma'])
+  assert.doesNotMatch(JSON.stringify(mixed),/beta/)
+  assert.equal(mixed.state,'Codex · 3 active sessions · 3 projects')
+  assert.equal(sample(186000,['alpha','beta']).details_url,undefined)
+  const single=sample(192000,['gamma'])
+  assert.equal(single.details_url,single.buttons[0].url)
+  assert.equal(single.timestamps.start,start.timestamps.start)
+  assert.equal(sample(198000,[]),null)
+  assert.equal(sample(204000).timestamps.start,Math.floor((now+204000)/1000))
+  assert.equal(sample(240000).timestamps.start,Math.floor((now+240000)/1000))
+})
+
+test('overflow details include both current long names and preserve safe labels',()=>{
+  const view={}
+  const names=['a','b','c','d','e'].map(c=>c.repeat(40))
+  const verified=new Map(names.map(n=>[n,'owner/'+n]))
+  for(let ms=0;ms<=120000;ms+=6000){
+    const rows=names.map(n=>({...event(n,n),repo:n}))
+    const card=activity([...rows,event('private','secret')],{},now+ms,null,verified,view)
+    assert.ok(card.details.length<=128)
+    assert.match(card.details,/Private projects \(1\).*\+3 more/)
+    for(const b of card.buttons){
+      assert.ok(b.label.length<=32)
+      assert.ok(card.details.includes(b.url.split('/').pop()))
+    }
+  }
+})
+
+test('member list state and pet hover describe the observed aggregate only',()=>{
+  const art={nullSignal:true,working:'laptop',parallel:'running'}
+  const one=activity([event('first','x')],{art},now)
+  assert.equal(one.assets.large_text,'Null Signal · At the laptop · 1 private project')
+  const two=activity([{...event('first','x'),repo:'known'},event('second','y')],{art},now,null,new Map([['known','owner/example']]))
+  assert.equal(two.assets.large_text,'Null Signal · Running · 1 public / 1 private projects')
+  assert.equal(two.state,'Codex · 2 active sessions · 2 projects')
+  assert.equal(two.status_display_type,1)
+  assert.equal(two.details_url,undefined)
+  assert.equal(two.timestamps.end,undefined)
 })
