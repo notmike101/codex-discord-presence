@@ -4,7 +4,7 @@
 
 - Windows Node 26.10.0 and PowerShell 7.7.0. No dependency installation.
 - The dedicated Codex app ID is configured locally. No custom art, no public labels, remote disabled. Configuration, runtime data and generated hooks.local.json are excluded from Git.
-- Per-user Startup shortcut installed. The hidden worker is running. The user hook file is installed. Codex listed all five entries as untrusted and awaiting user review. No artwork was uploaded.
+- Per-user Startup shortcut installed. The hidden worker is running. The user hook file is installed. Codex now reports all five entries enabled and trusted. No artwork was uploaded.
 - The worker reads existing local evidence automatically. An approved public image URL or app asset key is required for custom artwork.
 - No documented live desktop pet animation state feed was identified. Local settings showed selection and artwork cache metadata. Neither established the currently displayed frame. Do not export cached private or signed URLs.
 
@@ -28,6 +28,10 @@ The portal confirmed creation of Codex. Verified the Startup shortcut target and
 
 Eight tests passed after adding source snapshots and a no-argument-data Doot helper. The hidden worker was restarted and its live state verified. Two repeated active reports for this delegated thread counted once. A second check exercised the exact registered hook command manually for the current task plus an expiring synthetic feed entry. Private projects and active sessions stepped from two to one to idle. The final card cleared. This was a real Discord connection with mixed test data, not a real second host.
 
-Codex hooks/list confirmed five untrusted user hooks. Open /hooks in a fresh Codex CLI and review UserPromptSubmit, PreToolUse, PostToolUse, Stop and SessionEnd pointing to hook.mjs. No trust was granted programmatically. The Doot helper requires invocation by an authorized producer where local hooks do not run. No cloud poller or inbound port was added.
+Codex hooks/list initially showed five untrusted entries. A subsequent read after opening the CLI confirmed UserPromptSubmit, PreToolUse, PostToolUse, Stop and SessionEnd pointing to hook.mjs are all trusted and enabled. No trust was granted programmatically. The Doot helper requires invocation by an authorized producer where local hooks do not run. No cloud poller or inbound port was added.
 
 The default pet atlas was identified inside webview.asar. No copy or upload was made. The working/parallel configuration remains empty pending authorized standalone public artwork. A rendered animation was not observed.
+
+## Five-minute monitor deployment
+
+Nine tests passed. The installed worker accepted a six-minute-old synthetic snapshot, cleared it on Stop, accepted a new report and cleared it on an empty snapshot. A separate older report correctly remained suppressed by an existing Stop. Native activity expires at three minutes. Monitor snapshots expire at seven minutes. The local allow-public helper rejected an origin mismatch and a private repository without changing configuration. No public mapping was enabled. The worker ended idle, with its logon shortcut present. Automatic delivery from two concurrent native sessions remains unverified.

@@ -42,7 +42,7 @@ The worker also reads runtime/feeds locally by default. Set feeds to false to di
 
 ```powershell
 node D:\codex-discord-presence\feed.mjs active
-# Refresh while actual work continues, at least once per two minutes.
+# Refresh while actual work continues, at least every five minutes.
 node D:\codex-discord-presence\feed.mjs stop
 ```
 
@@ -52,8 +52,12 @@ A producer with an authoritative session list may instead pipe one complete JSON
 {"source":"host-a","time":0,"sessions":[{"id":"s1","group":"p1"},{"id":"s2","group":"p1"}]}
 ```
 
-Only hashes and time reach disk. The worker merges duplicate session IDs with hook and history observations. Replacing a source with an empty sessions array clears that source. Other independent evidence remains valid. A stale feed expires after three minutes, with cleanup after one day. Separate producers should share project keys to avoid counting the same directory twice. Feed projects always remain private. Do not also include the same sessions in remote.json, which lacks any identity for deduplication. The snapshot reader is automatic. A producer must observe genuine work to supply updates. A timer alone is insufficient.
+Only hashes and time reach disk. The worker merges duplicate session IDs with hook and history observations. Replacing a source with an empty sessions array clears that source. Other independent evidence remains valid. Monitor snapshots and the active helper expire after seven minutes, allowing a five-minute poll and two minutes of jitter. Active native hooks, history evidence and the separate legacy remote.json count file expire after three minutes. Stop and SessionEnd clear matching older observations at the next poll and remain effective for seven minutes to prevent old snapshots from resurfacing. Expired files are ignored and removed after one day. Separate producers should share project keys to avoid counting the same directory twice. Feed projects always remain private. Do not also include the same sessions in remote.json, which lacks any identity for deduplication. The snapshot reader is automatic. A producer must observe genuine work to supply updates. A timer alone is insufficient.
 
 ## Artwork provenance
 
 The default Codex pet is bundled in the installed webview.asar under webview/assets/codex-spritesheet-v6.*.webp. The full atlas is 1536 by 2288 pixels, with a separate 1536 by 208 strip. The [OpenAI atlas composition script](https://github.com/openai/skills/blob/main/skills/.curated/hatch-pet/scripts/compose_atlas.py) defines an eight-column 192 by 208 cell format and nine conventional rows, including running on row 7. That script does not establish a live renderer API or a license for the bundled art. Do not publish the atlas. Configure approved standalone loops for working and parallel, or a static app key for fallback. A sprite atlas itself is not a standalone animated image.
+
+### Owner-managed public labels
+
+Run `./allow-public.ps1 -Directory "D:\Example" -Repository "owner/example"` only with an already known public repository. This opt-in command checks the exact checkout root and origin locally, then checks the explicitly supplied owner and repository using the unauthenticated GitHub API. A mismatch, failed request, redirect, private repository or missing public metadata prevents registration. Successful registration stores the exact directory hash and canonical public label locally. This is a one-time visibility check. Deregister before changing visibility, moving or reusing that checkout. There is no network lookup during normal presence updates. Unknown directories, nested paths and external snapshots stay anonymous.

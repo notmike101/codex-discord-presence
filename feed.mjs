@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {digest,save,ttl} from './activity.mjs'
+import {digest,save,snapshotTtl} from './activity.mjs'
 
 const valid = value=>typeof value==='string' && /^[\w.-]{1,128}$/.test(value)
 const hash = value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
@@ -10,7 +10,7 @@ const hash = value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
 // Stable IDs deduplicate across sources and with native hooks. No feed label is public.
 export function publish(dir,{source,sessions,time},now=Date.now()) {
   if (!valid(source) || !Array.isArray(sessions) || sessions.length>100 ||
-      !Number.isSafeInteger(time) || time>now || time<=now-ttl) throw Error('Invalid snapshot')
+      !Number.isSafeInteger(time) || time>now || time<=now-snapshotTtl) throw Error('Invalid snapshot')
   const file=path.join(dir,digest(source)+'.json')
   const rows=new Map()
   for (const item of sessions) {
@@ -31,12 +31,12 @@ export function feeds(dir,now) {
       if (fs.statSync(file).size>32768) continue
       const {time,sessions}=JSON.parse(fs.readFileSync(file,'utf8'))
       if (!Number.isSafeInteger(time) || time>now || !Array.isArray(sessions) || sessions.length>100) continue
-      if (time<=now-ttl) {
+      if (time<=now-snapshotTtl) {
         if (time<now-86400000) fs.unlinkSync(file)
         continue
       }
       for (const row of sessions) if (hash(row?.id) && hash(row.project))
-        events.push({id:row.id,project:row.project,privateOnly:true,time,active:true})
+        events.push({id:row.id,project:row.project,privateOnly:true,source:"snapshot",time,active:true})
     } catch {}
   }
   return events

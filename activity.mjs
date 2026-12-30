@@ -6,7 +6,8 @@ import {DatabaseSync} from 'node:sqlite'
 export const ttl = 180000
 export const digest = value => createHash('sha256').update(value).digest('hex')
 const key = /^[a-f0-9]{64}$/
-const fresh = (time, now) => Number.isSafeInteger(time) && time <= now && time > now - ttl
+export const snapshotTtl = 420000
+const fresh = (time, now, lifetime=ttl) => Number.isSafeInteger(time) && time <= now && time > now - lifetime
 export function project(cwd) {
   if (typeof cwd !== 'string' || !cwd) return digest('unknown')
   return digest(path.win32.normalize(cwd.replace(/^\\\\\?\\/, '')).replace(/\\$/, '').toLowerCase())
@@ -63,7 +64,7 @@ export function hooks(dir,now) {
     try {
       const {project,time,active} = JSON.parse(fs.readFileSync(location,'utf8'))
       if (time < now-86400000) fs.unlinkSync(location)
-      else if (fresh(time,now) && typeof active==='boolean' && key.test(project))
+      else if (fresh(time,now,active ? ttl : snapshotTtl) && typeof active==='boolean' && key.test(project))
         events.push({id:file.slice(0,-5),project,time,active})
     } catch {}
   }
@@ -79,7 +80,11 @@ function image(value) {
 export function activity(events, cfg, now, remote) {
   const latest = new Map()
   for (const e of events) {
-    if (fresh(e.time,now) && e.time >= (latest.get(e.id)?.time ?? 0)) latest.set(e.id,e)
+    // Retain stop records until all earlier monitor snapshots have expired.
+    const lifetime = e.source==="snapshot" || !e.active ? snapshotTtl : ttl
+    if (!fresh(e.time,now,lifetime)) continue
+    const prior=latest.get(e.id)
+    if (!prior || e.time>prior.time || (e.time===prior.time && (!e.active || prior.active && prior.source==="snapshot"))) latest.set(e.id,e)
   }
   const active = [...latest.values()].filter(e=>e.active)
   const names = new Set()

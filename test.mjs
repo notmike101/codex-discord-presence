@@ -8,7 +8,7 @@ import {once} from 'node:events'
 import {randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {activity,hook,hooks,project,local,ttl,save} from './activity.mjs'
+import {activity,hook,hooks,project,local,ttl,snapshotTtl,save} from './activity.mjs'
 import {Rpc,frame} from './rpc.mjs'
 
 const now=Date.now()
@@ -165,8 +165,8 @@ test('per-source snapshots deduplicate, expire independently and force private g
   assert.equal(rows.length,3)
   const cfg={publicProjects:{[rows[0].project]:'forbidden'}}
   assert.deepEqual(activity(rows,cfg,now+1),{type:3,state:'2 active sessions',details:'Private projects (1)'})
-  assert.equal(feeds(dir,now+ttl).length,2)
-  assert.equal(activity(feeds(dir,now+ttl+1),cfg,now+ttl+1),null)
+  assert.equal(feeds(dir,now+snapshotTtl).length,2)
+  assert.equal(activity(feeds(dir,now+snapshotTtl+1),cfg,now+snapshotTtl+1),null)
   for (const file of fs.readdirSync(dir)) assert.doesNotMatch(file+fs.readFileSync(path.join(dir,file),'utf8'),/classified|west|east|unit1|unit2/)
   publish(dir,{...two,time:now+2,sessions:[]},now+2)
   assert.equal(activity(feeds(dir,now+2),cfg,now+2).state,'1 active session')
@@ -193,4 +193,31 @@ test('feed CLI takes current thread from environment without exposing it',async 
   assert.equal(run('stop','two').status,0)
   assert.equal(sample(),null)
   assert.equal(run('active','').status,1)
+})
+
+test('five-minute monitor tolerates jitter while native activity stays short and Stop wins',async t=>{
+  const {publish,feeds}=await import('./feed.mjs')
+  const dir=scratch(t), native=path.join(dir,'native')
+  const data={source:'monitor',time:now,sessions:[{id:'same'}]}
+  const card=time=>activity([...hooks(native,time),...feeds(dir,time)],{},time)
+  const signal=(name,time)=>hook(native,{session_id:'same',cwd:'example',hook_event_name:name},time)
+  signal('PreToolUse',now)
+  assert.equal(card(now+180000),null)
+  publish(dir,data,now)
+  assert.equal(card(now+390000).state,'1 active session')
+  assert.equal(card(now+420000),null)
+  assert.throws(()=>publish(dir,data,now+420000))
+  signal('Stop',now)
+  assert.equal(card(now),null)
+  assert.equal(card(now+390000),null)
+  signal('PostToolUse',now+1)
+  assert.equal(card(now+1).state,'1 active session')
+  signal('SessionEnd',now+2)
+  assert.equal(card(now+390000),null)
+  publish(dir,{...data,time:now+391000},now+391000)
+  assert.equal(card(now+391000).state,'1 active session')
+  publish(dir,{...data,time:now+392000,sessions:[]},now+392000)
+  assert.equal(card(now+392000),null)
+  assert.deepEqual(feeds(dir,now+392000+86400001),[])
+  assert.equal(fs.readdirSync(dir).filter(n=>n.endsWith('.json')).length,0)
 })
