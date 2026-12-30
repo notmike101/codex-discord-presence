@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Card, Acknowledgment, Pending, Handshake, SetActivity } from '../contracts.mjs' */
+
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
+import { record, parse } from '../validation.mjs';
 
 import { frame, acknowledge } from './protocol.mjs';
 
@@ -9,6 +12,13 @@ import { frame, acknowledge } from './protocol.mjs';
  * Maintain a single local IPC connection with one pending request.
  */
 class Rpc {
+    /** @type {string|undefined} */
+    last;
+    /** @type {Pending|null} */
+    pending = null;
+    /** @type {import('node:net').Socket|null} */
+    socket = null;
+
     /**
      * Validate the application ID before opening a pipe.
      *
@@ -85,7 +95,11 @@ class Rpc {
                             return;
                         }
 
-                        const data = JSON.parse(buf.subarray(8, 8 + size));
+                        const data = parse(buf.subarray(8, 8 + size).toString('utf8'));
+
+                        if (!record(data)) {
+                            return end();
+                        }
 
                         buf = buf.subarray(8 + size);
 
@@ -125,26 +139,34 @@ class Rpc {
      * Send a single request with a bounded reply window.
      *
      * @param {number} op - Discord IPC operation code.
-     * @param {object} data - Protocol message.
-     * @returns {Promise<object>} Sanitized response fields.
+     * @param {Handshake|SetActivity} data - Protocol message.
+     * @returns {Promise<Acknowledgment>} Sanitized response fields.
      */
     async request(op, data) {
+        /** @type {ReturnType<typeof setTimeout>|undefined} */
         let timer;
+        const socket = this.socket;
+
+        if (!socket) {
+            throw new Error('Disconnected');
+        }
+
+        const card = 'args' in data ? data.args.activity : null;
 
         try {
             return await new Promise((resolve, reject) => {
                 this.pending = {
                     resolve,
                     reject,
-                    nonce: data.nonce,
-                    start: data.args?.activity?.timestamps?.start,
-                    link: data.args?.activity?.details_url,
-                    display: data.args?.activity?.status_display_type,
-                    tooltip: data.args?.activity?.assets?.large_text,
-                    state: data.args?.activity?.state,
+                    nonce: 'nonce' in data ? data.nonce : undefined,
+                    start: card?.timestamps?.start,
+                    link: card?.details_url,
+                    display: card?.status_display_type,
+                    tooltip: card?.assets?.large_text,
+                    state: card?.state,
                 };
                 timer = setTimeout(() => reject(new Error('Timeout')), 3_000);
-                this.socket.write(frame(op, data));
+                socket.write(frame(op, data));
             });
         } finally {
             clearTimeout(timer);
@@ -155,8 +177,8 @@ class Rpc {
     /**
      * Send only changed Watching cards and disconnect when idle.
      *
-     * @param {object|null} card - Watching payload or null to clear.
-     * @returns {Promise<object|undefined>} Acknowledgment for a transmitted update.
+     * @param {Card|null} card - Watching payload or null to clear.
+     * @returns {Promise<Acknowledgment|undefined>} Acknowledgment for a transmitted update.
      */
     async update(card) {
         if (card !== null && card.type !== 3) {

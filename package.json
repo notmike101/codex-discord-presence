@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.mjs",
     "start": "node main.mjs",
     "check": "node main.mjs --check",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p jsconfig.json"
   },
   "packageManager": "pnpm@10.33.0",
   "devDependencies": {
@@ -18,11 +19,13 @@
     "@notmike101/eslint-config-js": "4.1.0",
     "@notmike101/eslint-config-jsdoc": "1.0.1",
     "@stylistic/eslint-plugin": "^5.10.0",
+    "@types/node": "^24.19.5",
     "eslint": "^9.39.5",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsdoc": "^62.9.0",
     "eslint-plugin-sort-class-members": "^1.22.1",
     "eslint-plugin-unicorn": "^64.0.0",
-    "globals": "^17.15.1"
+    "globals": "^17.15.1",
+    "typescript": "5.9.3"
   }
 }

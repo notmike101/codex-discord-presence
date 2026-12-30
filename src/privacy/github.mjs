@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { CatalogueCache, CatalogueRequest } from '../contracts.mjs' */
+
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { record } from '../validation.mjs';
 
 const valid = /^[\dA-Za-z-]+\/[\dA-Za-z][\w.-]{0,39}$/;
 /**
@@ -38,7 +41,7 @@ function gitOrigin(value) {
 /**
  * Inspect only a conventional checkout with one simple origin.
  *
- * @param {string} cwd - Reported checkout directory.
+ * @param {unknown} cwd - Reported checkout directory.
  * @returns {string|undefined} Local origin fingerprint when available.
  */
 function originKey(cwd) {
@@ -82,13 +85,14 @@ function originKey(cwd) {
     }
 }
 
+/** @type {CatalogueCache|undefined} */
 let cache;
 
 /**
  * Cache only verified public owner repositories and fail closed on refresh errors.
  *
- * @param {string} owner - Approved public GitHub account.
- * @param {typeof fetch} request - Fetch implementation for the public catalogue.
+ * @param {string|undefined} owner - Approved public GitHub account.
+ * @param {CatalogueRequest} request - Fetch implementation for the public catalogue.
  * @param {() => number} clock - Clock returning Unix milliseconds.
  * @returns {Promise<Map<string,string>>} Current fingerprint to repository map.
  */
@@ -97,10 +101,13 @@ async function catalogue(owner, request = fetch, clock = Date.now) {
         return new Map();
     }
 
+    const ownerKey = owner.toLowerCase();
+
     if (cache?.owner === owner && cache.until > clock()) {
         return cache.repos;
     }
 
+    /** @type {Map<string,string>} */
     const repos = new Map();
 
     try {
@@ -122,12 +129,22 @@ async function catalogue(owner, request = fetch, clock = Date.now) {
                 throw new Error();
             }
 
-            for (const item of await res.json()) {
+            const items = await res.json();
+
+            if (!Array.isArray(items)) {
+                throw new TypeError('Invalid catalogue');
+            }
+
+            for (const item of items) {
+                if (!record(item) || typeof item.full_name !== 'string') {
+                    continue;
+                }
+
                 if (
                     item.private !== false
                     || item.visibility !== 'public'
                     || !valid.test(item.full_name)
-                    || item.full_name.split('/')[0].toLowerCase() !== owner.toLowerCase()
+                    || item.full_name.split('/')[0].toLowerCase() !== ownerKey
                 ) {
                     continue;
                 }

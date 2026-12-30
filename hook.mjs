@@ -2,6 +2,7 @@
 
 import path from 'node:path';
 import { hook } from './src/sources/hooks.mjs';
+import { parse, hookInput } from './src/validation.mjs';
 
 // Fail open. Never log hook input, return tool instructions or block Codex.
 try {
@@ -16,7 +17,11 @@ try {
     }
 
     if (body.length <= 4_194_304) {
-        hook(path.join(import.meta.dirname, 'runtime', 'events'), JSON.parse(body), Date.now());
+        const input = parse(body);
+
+        if (hookInput(input)) {
+            hook(path.join(import.meta.dirname, 'runtime', 'events'), input, Date.now());
+        }
     }
 } catch {
     /* Ignore an unavailable input and continue. */

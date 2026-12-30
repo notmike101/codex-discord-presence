@@ -3,6 +3,7 @@
 import path from 'node:path';
 import { digest } from './src/observations.mjs';
 import { valid, publish } from './src/sources/feed.mjs';
+import { parse, snapshotInput } from './src/validation.mjs';
 
 try {
     const mode = process.argv[2];
@@ -30,7 +31,13 @@ try {
             }
         }
 
-        data = JSON.parse(input);
+        const snapshot = parse(input);
+
+        if (!snapshotInput(snapshot)) {
+            throw new Error('Invalid snapshot');
+        }
+
+        data = snapshot;
     } else {
         throw new Error();
     }

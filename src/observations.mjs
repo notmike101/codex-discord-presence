@@ -27,7 +27,7 @@ const fresh = (time, now, lifetime = ttl) =>
 /**
  * Normalize Windows directory spelling before anonymous grouping.
  *
- * @param {string} cwd - Reported checkout directory.
+ * @param {unknown} cwd - Reported checkout directory.
  * @returns {string} Directory digest or shared unknown key.
  */
 function project(cwd) {

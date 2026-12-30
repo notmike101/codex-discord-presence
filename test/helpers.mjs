@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation } from '../src/contracts.mjs' */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { project } from '../src/observations.mjs';
@@ -10,7 +12,7 @@ const root = path.join(import.meta.dirname, '..', 'runtime');
 /**
  * Create an isolated directory removed after the test.
  *
- * @param {object} t - Node test context for cleanup.
+ * @param {import('node:test').TestContext} t - Node test context for cleanup.
  * @returns {string} Temporary fixture directory.
  */
 function scratch(t) {
@@ -27,7 +29,7 @@ function scratch(t) {
  *
  * @param {string} id - Session identifier.
  * @param {string} dir - Local data directory.
- * @returns {object} Active observation.
+ * @returns {Observation} Active observation.
  */
 const event = (id, dir) => ({ id, project: project(dir), time: now, active: true });
 

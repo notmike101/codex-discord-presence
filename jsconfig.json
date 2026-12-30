@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "lib": [
+      "ES2024"
+    ],
+    "types": [
+      "node"
+    ],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "maxNodeModuleJsDepth": 0,
+    "strict": true
+  },
+  "include": [
+    "main.mjs",
+    "feed.mjs",
+    "hook.mjs",
+    "src/**/*.mjs",
+    "test/**/*.mjs"
+  ]
+}

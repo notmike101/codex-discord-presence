@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Card } from '../src/contracts.mjs' */
+
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +15,7 @@ import { frame } from '../src/discord/protocol.mjs';
 import { Rpc } from '../src/discord/rpc.mjs';
 
 import { save } from '../src/storage.mjs';
+import { parse, record } from '../src/validation.mjs';
 import { scratch, copyApp } from './helpers.mjs';
 
 const now = Date.now();
@@ -25,11 +28,14 @@ test(
 
         copyApp(dir);
         const pipe = `\\\\.\\pipe\\presence-test-${randomUUID()}`;
-        const frames = [];
+        /** @type {number[]} */
+        const opcodes = [];
+        /** @type {unknown[]} */
+        const cards = [];
         const watching = Promise.withResolvers();
         const cleared = Promise.withResolvers();
         const server = net.createServer((socket) => {
-            socket.on('error', (error) => assert.equal(error.code, 'ECONNRESET'));
+            socket.on('error', (error) => assert.equal('code' in error && error.code, 'ECONNRESET'));
             let buf = Buffer.alloc(0);
 
             socket.on('data', (chunk) => {
@@ -37,10 +43,12 @@ test(
                 while (buf.length >= 8 && buf.length >= 8 + buf.readUInt32LE(4)) {
                     const op = buf.readUInt32LE();
                     const end = 8 + buf.readUInt32LE(4);
-                    const data = JSON.parse(buf.subarray(8, end));
+                    const data = parse(buf.subarray(8, end).toString('utf8'));
+
+                    assert.ok(record(data));
 
                     buf = buf.subarray(end);
-                    frames.push({ op, data });
+                    opcodes.push(op);
 
                     if (op === 0) {
                         const ready = frame(1, { evt: 'READY' });
@@ -51,12 +59,14 @@ test(
                             20,
                         );
                     } else if (op === 1) {
+                        assert.ok(record(data.args));
+                        cards.push(data.args.activity);
                         socket.write(frame(1, { nonce: data.nonce }));
 
                         if (data.args.activity) {
-                            watching.resolve();
+                            watching.resolve(undefined);
                         } else {
-                            cleared.resolve();
+                            cleared.resolve(undefined);
                         }
                     }
                 }
@@ -68,13 +78,14 @@ test(
         t.after(() => server.close());
         const rpc = new Rpc('10000000000000000', [pipe]);
 
-        await assert.rejects(rpc.update({ type: 0 }));
+        // @ts-expect-error Playing must fail both the static and runtime Watching checks.
+        await assert.rejects(rpc.update({ type: 0, details: 'Example' }));
         // Redirect every connection in the isolated copy, never target Discord.
         fs.writeFileSync(
             path.join(dir, 'mock.mjs'),
-            `import net from 'node:net';const connect=net.createConnection;net.createConnection=()=>connect(${
-                JSON.stringify(pipe)
-            })`,
+            `import net from 'node:net';const connect=net.createConnection;net.createConnection=()=>connect(${JSON.stringify(
+                pipe,
+            )})`,
         );
         const options = { cwd: dir, windowsHide: true, env: { ...process.env, CODEX_HOME: dir } };
         /**
@@ -122,12 +133,14 @@ test(
         await cleared.promise;
         fs.unlinkSync(enabled);
         assert.equal((await exited)[0], 0);
-        assert.ok(frames.some((f) => f.op === 4));
-        const cards = frames.filter((f) => f.op === 1).map((f) => f.data.args.activity);
+        assert.ok(opcodes.includes(4));
+        const first = cards[0];
+
+        assert.ok(record(first) && record(first.timestamps) && typeof first.timestamps.start === 'number');
 
         assert.ok(
-            cards[0].timestamps.start >= Math.floor(now / 1_000)
-            && cards[0].timestamps.start <= Math.floor(Date.now() / 1_000),
+            first.timestamps.start >= Math.floor(now / 1_000)
+            && first.timestamps.start <= Math.floor(Date.now() / 1_000),
         );
         assert.deepEqual(cards, [
             {
@@ -135,7 +148,7 @@ test(
                 status_display_type: 1,
                 details: 'Private projects (1)',
                 state: 'Codex · 1 active session · 1 project',
-                timestamps: { start: cards[0].timestamps.start },
+                timestamps: { start: first.timestamps.start },
             },
             null,
         ]);
@@ -145,18 +158,22 @@ test(
 test('reconnect after lost IPC without resending unchanged activity', { timeout: 6_000 }, async (t) => {
     const pipe = `\\\\.\\pipe\\presence-test-${randomUUID()}`;
     let calls = 0;
-    let peer;
+    /** @type {import('node:net').Socket[]} */
+    const peers = [];
     const server = net.createServer((socket) => {
-        peer = socket;
-        socket.on('error', (error) => assert.equal(error.code, 'ECONNRESET'));
+        peers.push(socket);
+        socket.on('error', (error) => assert.equal('code' in error && error.code, 'ECONNRESET'));
         socket.on('data', (buf) => {
             if (buf.readUInt32LE() === 0) {
                 socket.write(frame(1, { evt: 'READY' }));
             } else {
                 calls++;
+                const data = parse(buf.subarray(8).toString('utf8'));
+
+                assert.ok(record(data));
                 socket.write(
                     frame(1, {
-                        nonce: JSON.parse(buf.subarray(8)).nonce,
+                        nonce: data.nonce,
                         data: {
                             assets: {
                                 large_image: calls === 1 ? '10000000000000001' : 'mp:external/example',
@@ -176,16 +193,18 @@ test('reconnect after lost IPC without resending unchanged activity', { timeout:
         rpc.close();
         server.close();
     });
+    /** @type {Card} */
     const card = { type: 3, details: 'Example' };
 
-    assert.equal((await rpc.update(card)).imageId, '10000000000000001');
+    assert.equal((await rpc.update(card))?.imageId, '10000000000000001');
     await rpc.update(card);
     assert.equal(calls, 1);
+    assert.ok(rpc.socket);
     const closed = once(rpc.socket, 'close');
 
-    peer.destroy();
+    peers[0].destroy();
     await closed;
-    assert.equal((await rpc.update(card)).imageId, undefined);
+    assert.equal((await rpc.update(card))?.proxy, true);
     assert.equal(calls, 2);
     await rpc.update(null);
     assert.equal(calls, 3);

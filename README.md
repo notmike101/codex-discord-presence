@@ -30,11 +30,12 @@ Only locally observable events count. A cloud conversation alone produces no loc
 
 ## Development
 
-Use Node 24 or newer and the pnpm version in package.json. The worker itself has no package dependencies. Both shared ESLint presets apply to application code, commands, tests and configuration. ESLint 9 matches the import plugin's published peer range.
+Use Node 24 or newer and the pnpm version in package.json. The worker itself has no package dependencies. Both shared ESLint presets apply to application code, commands, tests and configuration. ESLint 9 matches the import plugin's published peer range. The development-only TypeScript checker verifies JavaScript against the shared JSDoc types in [src/contracts.mjs](src/contracts.mjs) without emitting files. External JSON starts as unknown and is checked before use.
 
 ```powershell
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm lint
+pnpm typecheck
 pnpm test
 ```
 

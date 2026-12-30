@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation, RemoteCounts, Settings, ViewState, Card } from './contracts.mjs' */
+
 import { render } from './discord/card.mjs';
 import { fresh, ttl, snapshotTtl } from './observations.mjs';
 import { projectsFor } from './privacy/projects.mjs';
@@ -7,15 +9,16 @@ import { projectsFor } from './privacy/projects.mjs';
 /**
  * Discard stale evidence and reconcile competing reports before rendering.
  *
- * @param {object[]} events - Timestamped observations from all enabled sources.
- * @param {object} cfg - Local worker configuration.
+ * @param {Observation[]} events - Timestamped observations from all enabled sources.
+ * @param {Settings} cfg - Local worker configuration.
  * @param {number} now - Observation time in Unix milliseconds.
- * @param {object|null} remote - Optional anonymous legacy counts.
+ * @param {RemoteCounts|null} [remote] - Optional anonymous legacy counts.
  * @param {Map<string,string>} verified - Current public repositories indexed by origin fingerprint.
- * @param {object} view - Mutable rotation and elapsed-time state for one worker.
- * @returns {object|null} Watching payload or null when idle.
+ * @param {ViewState} view - Mutable rotation and elapsed-time state for one worker.
+ * @returns {Card|null} Watching payload or null when idle.
  */
-function activity(events, cfg, now, remote, verified = new Map(), view = {}) {
+function activity(events, cfg, now, remote = null, verified = new Map(), view = {}) {
+    /** @type {Map<string,Observation>} */
     const latest = new Map();
 
     for (const e of events) {

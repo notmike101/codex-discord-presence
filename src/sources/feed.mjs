@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation, Snapshot, StoredSession } from '../contracts.mjs' */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { digest, snapshotTtl, project as directoryKey } from '../observations.mjs';
 import { gitOrigin } from '../privacy/github.mjs';
-import { save } from '../storage.mjs';
+import { json, save } from '../storage.mjs';
+import { record } from '../validation.mjs';
 
 /**
  * Check the restricted alphabet for producer and group identifiers.
  *
  * @param {unknown} value - Untrusted candidate value.
- * @returns {boolean} Whether the identifier is safe to hash.
+ * @returns {value is string} Whether the identifier is safe to hash.
  */
 const valid = (value) => typeof value === 'string' && /^[\w.-]{1,128}$/.test(value);
 /**
  * Validate a stored SHA-256 digest.
  *
  * @param {unknown} value - Untrusted candidate value.
- * @returns {boolean} Whether the digest has the expected format.
+ * @returns {value is string} Whether the digest has the expected format.
  */
 const hash = (value) => typeof value === 'string' && /^[\da-f]{64}$/.test(value);
 
@@ -27,12 +30,9 @@ const hash = (value) => typeof value === 'string' && /^[\da-f]{64}$/.test(value)
  * Replace one producer snapshot atomically after validating all observations.
  *
  * @param {string} dir - Local data directory.
- * @param {object} snapshot - Input record.
- * @param {string} snapshot.source - Producer identifier.
- * @param {object[]} snapshot.sessions - Complete current session list.
- * @param {number} snapshot.time - Event time in Unix milliseconds.
+ * @param {Snapshot} snapshot - Input record.
  * @param {number} now - Observation time in Unix milliseconds.
- * @param {string} localDirectory - Optional working directory for local events.
+ * @param {string} [localDirectory] - Optional working directory for local events.
  */
 function publish(dir, { source, sessions, time }, now = Date.now(), localDirectory = undefined) {
     if (
@@ -47,6 +47,7 @@ function publish(dir, { source, sessions, time }, now = Date.now(), localDirecto
     }
 
     const file = path.join(dir, `${digest(source)}.json`);
+    /** @type {Map<string,StoredSession>} */
     const rows = new Map();
 
     for (const item of sessions) {
@@ -58,6 +59,7 @@ function publish(dir, { source, sessions, time }, now = Date.now(), localDirecto
         const url = item.gitInfo?.originUrl;
         // An unsupported origin must suppress a stale manual mapping.
         const key = item.gitInfo?.originFingerprint;
+        /** @type {StoredSession['git']} */
         let git;
 
         if (key !== null && key !== undefined) {
@@ -73,7 +75,9 @@ function publish(dir, { source, sessions, time }, now = Date.now(), localDirecto
         rows.set(id, { id, git, project });
     }
 
-    if (fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).time > time) {
+    const prior = json(file);
+
+    if (record(prior) && typeof prior.time === 'number' && prior.time > time) {
         throw new Error('Old snapshot');
     }
 
@@ -85,9 +89,10 @@ function publish(dir, { source, sessions, time }, now = Date.now(), localDirecto
  *
  * @param {string} dir - Local data directory.
  * @param {number} now - Observation time in Unix milliseconds.
- * @returns {object[]} Active snapshot entries.
+ * @returns {Observation[]} Active snapshot entries.
  */
 function feeds(dir, now) {
+    /** @type {Observation[]} */
     const events = [];
 
     if (!fs.existsSync(dir)) {
@@ -106,7 +111,13 @@ function feeds(dir, now) {
                 continue;
             }
 
-            const { time, sessions } = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const raw = json(file);
+
+            if (!record(raw) || typeof raw.time !== 'number') {
+                continue;
+            }
+
+            const { time, sessions } = raw;
 
             if (
                 !Number.isSafeInteger(time)
@@ -126,7 +137,7 @@ function feeds(dir, now) {
             }
 
             for (const row of sessions) {
-                if (hash(row?.id) && hash(row.project)) {
+                if (record(row) && hash(row.id) && hash(row.project)) {
                     const git = row.git === undefined || hash(row.git) ? row.git : false;
 
                     events.push({

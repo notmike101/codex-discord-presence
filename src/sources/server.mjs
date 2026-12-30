@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation, ServerParams, ServerMethod } from '../contracts.mjs' */
+
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { digest, project } from '../observations.mjs';
 import { originKey, gitOrigin } from '../privacy/github.mjs';
+import { record, parse } from '../validation.mjs';
 
 // Connect only to an existing Codex control socket. Never start a daemon or resume a thread.
 /**
@@ -21,6 +24,7 @@ class Observer {
         this.home = home;
         this.retry = 0;
         this.seq = 0;
+        /** @type {Map<number,(result:unknown)=>void>} */
         this.pending = new Map();
     }
 
@@ -44,12 +48,14 @@ class Observer {
     /**
      * Correlate a bounded app-server request with its response.
      *
-     * @param {string} method - App-server method.
-     * @param {object} params - Read-only request parameters.
-     * @returns {Promise<object|null>|null} Result or null when disconnected.
+     * @param {ServerMethod} method - App-server method.
+     * @param {ServerParams} params - Read-only request parameters.
+     * @returns {Promise<unknown>|null} Result or null when disconnected.
      */
     call(method, params) {
-        if (!this.child) {
+        const child = this.child;
+
+        if (!child) {
             return null;
         }
 
@@ -63,7 +69,7 @@ class Observer {
                 this.pending.delete(id);
                 resolve(result);
             });
-            this.child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+            child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
         });
     }
 
@@ -125,9 +131,9 @@ class Observer {
                 }
 
                 try {
-                    const msg = JSON.parse(line);
+                    const msg = parse(line);
 
-                    if (!msg.method) {
+                    if (record(msg) && typeof msg.id === 'number' && !msg.method) {
                         this.pending.get(msg.id)?.(msg.result ?? null);
                     }
                 } catch {
@@ -154,7 +160,7 @@ class Observer {
     /**
      * Read status and Git metadata without resuming conversations.
      *
-     * @returns {Promise<object[]|null>} Loaded thread observations or null if unavailable.
+     * @returns {Promise<Observation[]|null>} Loaded thread observations or null if unavailable.
      */
     async snapshot() {
         if (!(await this.connect())) {
@@ -163,7 +169,7 @@ class Observer {
 
         const list = await this.call('thread/loaded/list', { limit: 50 });
 
-        if (!Array.isArray(list?.data)) {
+        if (!record(list) || !Array.isArray(list.data)) {
             this.close();
 
             return null;
@@ -176,14 +182,19 @@ class Observer {
                 }
 
                 const response = await this.call('thread/read', { threadId, includeTurns: false });
-                const thread = response?.thread;
+                const thread = record(response) ? response.thread : null;
 
-                if (thread?.id !== threadId || !['active', 'idle'].includes(thread.status?.type)) {
+                if (
+                    !record(thread)
+                    || thread.id !== threadId
+                    || !record(thread.status)
+                    || (thread.status.type !== 'active' && thread.status.type !== 'idle')
+                ) {
                     return;
                 }
 
                 const local = originKey(thread.cwd);
-                const url = thread.gitInfo?.originUrl;
+                const url = record(thread.gitInfo) ? thread.gitInfo.originUrl : undefined;
                 const reported = gitOrigin(url);
                 let repo = local;
 
@@ -201,7 +212,7 @@ class Observer {
             }),
         );
 
-        return rows.filter(Boolean);
+        return rows.filter((row) => row !== undefined);
     }
 }
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Artwork, Card } from '../contracts.mjs' */
+
 import path from 'node:path';
 import { save } from '../storage.mjs';
 import { fallbackCard } from './card.mjs';
@@ -40,7 +42,7 @@ class Presence {
     /**
      * Retry rejected display fields once and persist only safe acknowledgment metadata.
      *
-     * @param {object|null} value - Current activity or null to clear.
+     * @param {Card|null} value - Current activity or null to clear.
      * @returns {Promise<void>} Completion after media validation.
      */
     async send(value) {
@@ -56,7 +58,7 @@ class Presence {
         try {
             ack = await this.rpc.update(this.basic ? compatible : value);
         } catch (error) {
-            if (this.basic || !value || error.message !== 'Discord error') {
+            if (this.basic || !value || !(error instanceof Error) || error.message !== 'Discord error') {
                 throw error;
             }
 
@@ -82,8 +84,8 @@ class Presence {
     /**
      * Publish one aggregate and temporarily avoid retrying rejected images.
      *
-     * @param {object|null} card - Watching payload or null to clear.
-     * @param {object} art - Locally approved image choices.
+     * @param {Card|null} card - Watching payload or null to clear.
+     * @param {Artwork|undefined} art - Locally approved image choices.
      * @returns {Promise<string>} Resulting health status.
      */
     async update(card, art) {

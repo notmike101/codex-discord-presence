@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation, HookEvent } from '../contracts.mjs' */
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { digest, project, key, fresh, ttl, snapshotTtl } from '../observations.mjs';
 import { originKey } from '../privacy/github.mjs';
-import { save } from '../storage.mjs';
+import { json, save } from '../storage.mjs';
+import { record } from '../validation.mjs';
 
 /**
  * Persist only hashed identity, activity state and event time.
  *
  * @param {string} dir - Local data directory.
- * @param {object} input - Parsed ephemeral hook input.
+ * @param {HookEvent} input - Parsed ephemeral hook input.
  * @param {number} now - Observation time in Unix milliseconds.
  */
 function hook(dir, input, now) {
@@ -37,9 +40,10 @@ function hook(dir, input, now) {
  *
  * @param {string} dir - Local data directory.
  * @param {number} now - Observation time in Unix milliseconds.
- * @returns {object[]} Recent active and terminal events.
+ * @returns {Observation[]} Recent active and terminal events.
  */
 function hooks(dir, now) {
+    /** @type {Observation[]} */
     const events = [];
 
     if (!fs.existsSync(dir)) {
@@ -54,7 +58,17 @@ function hooks(dir, now) {
         const location = path.join(dir, file);
 
         try {
-            const { project, time, active, repo } = JSON.parse(fs.readFileSync(location, 'utf8'));
+            const entry = json(location);
+
+            if (!record(entry)) {
+                continue;
+            }
+
+            const { project, time, active, repo } = entry;
+
+            if (typeof time !== 'number' || typeof project !== 'string') {
+                continue;
+            }
 
             if (time < now - 86_400_000) {
                 fs.unlinkSync(location);
@@ -63,7 +77,13 @@ function hooks(dir, now) {
                 && typeof active === 'boolean'
                 && key.test(project)
             ) {
-                events.push({ id: file.slice(0, -5), project, time, active, repo });
+                events.push({
+                    id: file.slice(0, -5),
+                    project,
+                    time,
+                    active,
+                    repo: typeof repo === 'string' ? repo : undefined,
+                });
             }
         } catch {
             /* Ignore an unavailable input and continue. */

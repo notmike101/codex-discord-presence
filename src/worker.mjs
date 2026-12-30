@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation, ConfiguredSettings, Settings, ViewState, Sample, Diagnostics } from './contracts.mjs' */
+
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,24 +14,27 @@ import { local } from './sources/history.mjs';
 import { hooks } from './sources/hooks.mjs';
 import { Observer } from './sources/server.mjs';
 import { json, save } from './storage.mjs';
+import { settings, counts } from './validation.mjs';
 
 const base = path.resolve(import.meta.dirname, '..');
 const run = path.join(base, 'runtime');
 const file = path.join(base, 'config.json');
 const home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const observer = new Observer(home);
+/** @type {ViewState} */
 const view = {};
 
 /**
  * Combine available local evidence and the public catalogue for this poll.
  *
- * @param {object} cfg - Local worker configuration.
- * @returns {Promise<object>} Source availability and aggregate activity.
+ * @param {Settings} cfg - Local worker configuration.
+ * @returns {Promise<Sample>} Source availability and aggregate activity.
  */
 async function sample(cfg) {
     const observed = cfg.observeServer === false ? null : await observer.snapshot();
     const now = Date.now();
     let history = 'available';
+    /** @type {Observation[]} */
     let events = [];
 
     try {
@@ -45,7 +50,9 @@ async function sample(cfg) {
     events.push(...hooks(path.join(run, 'events'), now));
     events.push(...(observed ?? []));
     history += observed ? ' + server' : ' / no server';
-    const remote = cfg.remote === true ? json(path.join(run, 'remote.json')) : null;
+    const report = cfg.remote === true ? json(path.join(run, 'remote.json')) : null;
+    const remote = counts(report) ? report : null;
+    /** @type {Map<string,string>} */
     const verified = events.some((e) => e.active && (e.repo || e.privateOnly))
         ? await catalogue(cfg.githubOwner)
         : new Map();
@@ -56,8 +63,8 @@ async function sample(cfg) {
 /**
  * Check the local application ID before connecting.
  *
- * @param {object} cfg - Local worker configuration.
- * @returns {boolean} Whether the worker can publish.
+ * @param {Settings} cfg - Local worker configuration.
+ * @returns {cfg is ConfiguredSettings} Whether the worker can publish.
  */
 function configured(cfg) {
     return typeof cfg?.applicationId === 'string' && /^\d{17,20}$/.test(cfg.applicationId);
@@ -74,7 +81,7 @@ async function start() {
     fs.mkdirSync(run, { recursive: true });
     const pid = json(lock);
 
-    if (Number.isSafeInteger(pid) && pid > 0) {
+    if (typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0) {
         try {
             process.kill(pid, 0);
 
@@ -93,7 +100,9 @@ async function start() {
         }
     });
 
+    /** @type {Presence|undefined} */
     let presence;
+    /** @type {string|undefined} */
     let lastStatus;
     let stopping = false;
     /**
@@ -112,7 +121,8 @@ async function start() {
      * @returns {Promise<string>} Current worker status.
      */
     async function tick() {
-        const cfg = json(file);
+        const input = json(file);
+        const cfg = settings(input) ? input : {};
 
         if (presence && presence.rpc.app !== cfg?.applicationId) {
             await presence.close();
@@ -167,15 +177,16 @@ async function start() {
 /**
  * Collect anonymous diagnostics without connecting to Discord.
  *
- * @returns {Promise<object>} Configuration and activity summary.
+ * @returns {Promise<Diagnostics>} Configuration and activity summary.
  */
 async function check() {
-    const cfg = json(file) ?? {};
+    const input = json(file);
+    const cfg = settings(input) ? input : {};
     const { history, card } = await sample(cfg);
 
     observer.close();
 
-    return { configured: configured(cfg), history, activity: card?.state.split(' · ')[1] ?? 'idle' };
+    return { configured: configured(cfg), history, activity: card?.state?.split(' · ')[1] ?? 'idle' };
 }
 
 export { start, check };

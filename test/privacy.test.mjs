@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Card, Repository, CatalogueResponse } from '../src/contracts.mjs' */
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,35 +17,33 @@ test('public remote label binds verified source, session and group only', async 
     const { publish, feeds } = await import('../src/sources/feed.mjs');
     const dir = scratch(t);
 
-    publish(
-        dir,
-        { source: 'trusted', time: now, sessions: [{ id: 'one', group: 'public', label: 'sensitive' }] },
-        now,
-    );
+    const untrusted = { id: 'one', group: 'public', label: 'sensitive' };
+
+    publish(dir, { source: 'trusted', time: now, sessions: [untrusted] }, now);
     const [entry] = feeds(dir, now);
     const allowed = { repository: 'owner/example', label: 'Example' };
     const cfg = { verifiedRemote: { [remoteKey(entry)]: allowed } };
     const { fingerprint } = await import('../src/privacy/github.mjs');
     const verified = new Map([[fingerprint('owner/example'), 'owner/example']]);
 
-    assert.equal(activity([entry], cfg, now).details, 'Private projects (1)');
-    assert.deepEqual(activity([entry], cfg, now, null, verified).buttons, [
+    assert.equal(activity([entry], cfg, now)?.details, 'Private projects (1)');
+    assert.deepEqual(activity([entry], cfg, now, null, verified)?.buttons, [
         { label: 'Example', url: 'https://github.com/owner/example' },
     ]);
 
     for (const field of ['origin', 'id', 'project']) {
         assert.equal(
-            activity([{ ...entry, [field]: 'a'.repeat(64) }], cfg, now, null, verified).details,
+            activity([{ ...entry, [field]: 'a'.repeat(64) }], cfg, now, null, verified)?.details,
             'Private projects (1)',
         );
     }
 
     assert.equal(
-        activity([entry, { ...entry, id: 'a'.repeat(64) }], cfg, now, null, verified).details,
+        activity([entry, { ...entry, id: 'a'.repeat(64) }], cfg, now, null, verified)?.details,
         'Private projects (1)',
     );
     allowed.label = 'anything else';
-    assert.equal(activity([entry], cfg, now, null, verified).details, 'Private projects (1)');
+    assert.equal(activity([entry], cfg, now, null, verified)?.details, 'Private projects (1)');
 });
 
 test('only owner public repos are linked, at most two buttons', async () => {
@@ -57,7 +57,7 @@ test('only owner public repos are linked, at most two buttons', async () => {
             /**
              * Simulate a catalogue containing invalid and private results.
              *
-             * @returns {object[]} Synthetic repository metadata.
+             * @returns {Repository[]} Synthetic repository metadata.
              */
             json: () =>
                 [
@@ -84,6 +84,7 @@ test('only owner public repos are linked, at most two buttons', async () => {
         verified,
     );
 
+    assert.ok(card?.buttons);
     assert.equal(card.details, 'Private projects (1) | one | three | two');
     assert.deepEqual(
         card.buttons.map((b) => b.url),
@@ -101,14 +102,16 @@ test('trusted Git metadata requires a current public match and stores no origin'
      *
      * @param {string} source - Producer identifier.
      * @param {string} originUrl - Synthetic Git remote URL.
-     * @returns {object} Rendered sample.
+     * @returns {Card} Rendered sample.
      */
     const sample = (source, originUrl) => {
+        const untrusted = { id: 'x', label: 'ignored', gitInfo: { originUrl } };
+
         publish(
             dir,
             {
                 source: 'monitor',
-                sessions: [{ id: 'x', label: 'ignored', gitInfo: { originUrl } }],
+                sessions: [untrusted],
                 time: now,
             },
             now,
@@ -120,7 +123,11 @@ test('trusted Git metadata requires a current public match and stores no origin'
             /owner|example|github|ignored/i,
         );
 
-        return activity(rows, { gitSource: source }, now, null, verified);
+        const result = activity(rows, { gitSource: source }, now, null, verified);
+
+        assert.ok(result);
+
+        return result;
     };
 
     assert.equal(sample('other', 'https://github.com/owner/example').buttons, undefined);
@@ -136,7 +143,7 @@ test('trusted Git metadata requires a current public match and stores no origin'
     }
 
     assert.equal(
-        sample('monitor', 'git@github.com:owner/example.git').buttons[0].url,
+        sample('monitor', 'git@github.com:owner/example.git')?.buttons?.[0].url,
         'https://github.com/owner/example',
     );
 });
@@ -158,7 +165,7 @@ test('visibility loss and offline refresh remove links without losing session ev
     /**
      * Simulate a metadata refresh or network outage.
      *
-     * @returns {object} Mock response.
+     * @returns {CatalogueResponse} Mock response.
      */
     const request = () => {
         if (mode === 'offline') {
@@ -171,7 +178,7 @@ test('visibility loss and offline refresh remove links without losing session ev
             /**
              * Expose the current visibility fixture.
              *
-             * @returns {object[]} Repository records.
+             * @returns {Repository[]} Repository records.
              */
             json: () => [{ full_name: 'sample/widget', visibility: mode, private: mode === 'private' }],
         };
@@ -180,12 +187,12 @@ test('visibility loss and offline refresh remove links without losing session ev
     /**
      * Sample the worker with a controlled catalogue clock.
      *
-     * @returns {Promise<object|null>} Rendered activity.
+     * @returns {Promise<Card|null>} Rendered activity.
      */
     const sample = async () =>
         activity(feeds(dir, at), cfg, at, null, await catalogue('sample', request, () => at));
 
-    assert.equal((await sample()).buttons[0].url, 'https://github.com/sample/widget');
+    assert.equal((await sample())?.buttons?.[0].url, 'https://github.com/sample/widget');
 
     /**
      * Verify the next cache refresh preserves session evidence.
@@ -199,7 +206,7 @@ test('visibility loss and offline refresh remove links without losing session ev
         const card = await sample();
 
         if (next === 'public') {
-            assert.equal(card.details, 'widget');
+            assert.equal(card?.details, 'widget');
         } else {
             assert.deepEqual(card, {
                 type: 3,

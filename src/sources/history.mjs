@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation } from '../contracts.mjs' */
+
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { digest, project, fresh } from '../observations.mjs';
@@ -10,9 +12,10 @@ import { originKey } from '../privacy/github.mjs';
  *
  * @param {string} home - Codex data directory.
  * @param {number} now - Observation time in Unix milliseconds.
- * @returns {object[]} Fresh observations for unarchived sessions.
+ * @returns {Observation[]} Fresh observations for unarchived sessions.
  */
 function local(home, now) {
+    /** @type {DatabaseSync[]} */
     const databases = [];
 
     /**
@@ -46,7 +49,11 @@ function local(home, now) {
         const events = [];
 
         for (const row of rows) {
-            const time = Math.max(row.start, row.last ?? 0);
+            if (typeof row.id !== 'string' || typeof row.start !== 'number') {
+                continue;
+            }
+
+            const time = Math.max(row.start, typeof row.last === 'number' ? row.last : 0);
 
             if (!fresh(time, now)) {
                 continue;

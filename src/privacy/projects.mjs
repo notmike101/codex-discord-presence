@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Observation, Settings, Projects } from '../contracts.mjs' */
+
 import { digest, key } from '../observations.mjs';
 import { fingerprint } from './github.mjs';
 
 /**
  * Bind a remote mapping to its source, session and group together.
  *
- * @param {object} entry - Input record.
- * @param {string} entry.origin - Source digest.
- * @param {string} entry.id - Session digest.
- * @param {string} entry.project - Project group digest.
+ * @param {Observation} entry - Input record.
  * @returns {string} Compound lookup digest.
  */
 function remoteKey({ origin, id, project }) {
@@ -19,8 +18,8 @@ function remoteKey({ origin, id, project }) {
 /**
  * Require exact remote identity and preserve only approved capitalization.
  *
- * @param {object} entry - One hashed snapshot entry.
- * @param {object} cfg - Local worker configuration.
+ * @param {Observation} entry - Hashed snapshot entry.
+ * @param {Settings} cfg - Local worker configuration.
  * @returns {string|undefined} Matched repository label.
  */
 function remoteLabel(entry, cfg) {
@@ -48,14 +47,16 @@ function remoteLabel(entry, cfg) {
 /**
  * Resolve consistent project identities and count conflicting groups anonymously.
  *
- * @param {object[]} active - Current deduplicated sessions.
- * @param {object} cfg - Local worker configuration.
+ * @param {Observation[]} active - Current deduplicated sessions.
+ * @param {Settings} cfg - Local worker configuration.
  * @param {Map<string,string>} verified - Current public repositories indexed by origin fingerprint.
- * @returns {object} Public labels, links and anonymous count.
+ * @returns {Projects} Public labels, links and anonymous count.
  */
 function projectsFor(active, cfg, verified) {
     const trusted = typeof cfg.gitSource === 'string' && cfg.gitSource ? digest(cfg.gitSource) : null;
+    /** @type {Set<string>} */
     const names = new Set();
+    /** @type {Map<string, string>} */
     const links = new Map();
     let privateCount = 0;
 
@@ -67,7 +68,7 @@ function projectsFor(active, cfg, verified) {
                 const alias = e.privateOnly && !hasOrigin ? remoteLabel(e, cfg) : undefined;
                 let identity;
 
-                if (alias) {
+                if (alias && cfg.verifiedRemote) {
                     identity = fingerprint(cfg.verifiedRemote[remoteKey(e)].repository);
                 } else if (!e.privateOnly) {
                     identity = e.repo;

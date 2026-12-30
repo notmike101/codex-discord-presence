@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Card, ServerParams } from '../src/contracts.mjs' */
+
+/** @typedef {{data: string[]} | {thread: {id: string, cwd: string, preview: string, status: {type: 'active'|'idle'}}}} ThreadFixture */
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -38,9 +42,11 @@ test('SQLite active, stale, archived and completed turns plus hook deduplication
 
     assert.equal(rows.length, 1);
     assert.deepEqual(local(dir, now + ttl), []);
-    hook(dir, { session_id: 'a', cwd: 'secret', hook_event_name: 'PostToolUse', prompt: 'sensitive' }, now);
+    const payload = { session_id: 'a', cwd: 'secret', hook_event_name: 'PostToolUse', prompt: 'sensitive' };
+
+    hook(dir, payload, now);
     assert.equal(
-        activity([...rows, ...hooks(dir, now)], {}, now).state,
+        activity([...rows, ...hooks(dir, now)], {}, now)?.state,
         'Codex · 1 active session · 1 project',
     );
     hook(dir, { session_id: 'a', cwd: 'secret', hook_event_name: 'Stop' }, now);
@@ -57,35 +63,38 @@ test('read-only app-server adapter limits returned fields and observes parallel 
     /**
      * Simulate an available proxy.
      *
-     * @returns {boolean} Connection status.
+     * @returns {Promise<boolean>} Connection status.
      */
-    obs.connect = () => true;
+    obs.connect = () => Promise.resolve(true);
     /**
      * Serve metadata only and reject other app-server methods.
      *
      * @param {string} method - App-server method.
-     * @param {object} params - Read-only request parameters.
-     * @returns {object} Synthetic protocol response.
+     * @param {ServerParams} params - Read-only request parameters.
+     * @returns {Promise<ThreadFixture>} Synthetic protocol response.
      */
     obs.call = (method, params) => {
         if (method === 'thread/loaded/list') {
-            return { data: ['first', 'second', 'third'] };
+            return Promise.resolve({ data: ['first', 'second', 'third'] });
         }
 
         assert.equal(method, 'thread/read');
+        assert.ok('threadId' in params);
         assert.equal(params.includeTurns, false);
 
-        return {
+        return Promise.resolve({
             thread: {
                 id: params.threadId,
                 cwd: 'confidential',
                 preview: 'hidden',
                 status: { type: params.threadId === 'third' ? 'idle' : 'active' },
             },
-        };
+        });
     };
 
     const rows = await obs.snapshot();
+
+    assert.ok(rows);
 
     assert.doesNotMatch(JSON.stringify(rows), /first|second|third|confidential|hidden/);
     const sampled = Date.now();
@@ -144,7 +153,7 @@ test('per-source snapshots deduplicate, expire independently and force private g
     }
 
     publish(dir, { ...two, time: now + 2, sessions: [] }, now + 2);
-    assert.equal(activity(feeds(dir, now + 2), cfg, now + 2).state, 'Codex · 1 active session · 1 project');
+    assert.equal(activity(feeds(dir, now + 2), cfg, now + 2)?.state, 'Codex · 1 active session · 1 project');
     assert.throws(() => publish(dir, two, now + 3));
     assert.throws(() => publish(dir, one, now - 1));
     assert.throws(() => publish(dir, { ...one, source: '../outside' }, now));
@@ -162,7 +171,7 @@ test('feed CLI takes current thread from environment without exposing it', async
      *
      * @param {string} mode - Feed CLI operation.
      * @param {string} id - Session identifier.
-     * @returns {object} Child process result.
+     * @returns {import('node:child_process').SpawnSyncReturns<Buffer>} Child process result.
      */
     const run = (mode, id) =>
         spawnSync(process.execPath, ['feed.mjs', mode], {
@@ -174,7 +183,7 @@ test('feed CLI takes current thread from environment without exposing it', async
     /**
      * Combine native and snapshot test evidence.
      *
-     * @returns {object|null} Current test card.
+     * @returns {Card|null} Current test card.
      */
     const sample = () =>
         activity(
@@ -190,15 +199,15 @@ test('feed CLI takes current thread from environment without exposing it', async
         assert.equal(run('active', id).status, 0);
     }
 
-    assert.equal(sample().state, 'Codex · 2 active sessions · 1 project');
+    assert.equal(sample()?.state, 'Codex · 2 active sessions · 1 project');
     hook(
         path.join(dir, 'events'),
         { session_id: 'one', hook_event_name: 'PostToolUse', cwd: dir },
         Date.now(),
     );
-    assert.equal(sample().state, 'Codex · 2 active sessions · 1 project');
+    assert.equal(sample()?.state, 'Codex · 2 active sessions · 1 project');
     hook(path.join(dir, 'events'), { session_id: 'one', hook_event_name: 'Stop' }, Date.now());
-    assert.equal(sample().state, 'Codex · 1 active session · 1 project');
+    assert.equal(sample()?.state, 'Codex · 1 active session · 1 project');
     assert.equal(run('stop', 'two').status, 0);
     assert.equal(sample(), null);
     assert.equal(run('active', '').status, 1);
@@ -213,7 +222,7 @@ test('five-minute monitor tolerates jitter while native activity stays short and
      * Evaluate expiry without waiting for wall time.
      *
      * @param {number} time - Event time in Unix milliseconds.
-     * @returns {object|null} Aggregate at the simulated time.
+     * @returns {Card|null} Aggregate at the simulated time.
      */
     const card = (time) => activity([...hooks(native, time), ...feeds(dir, time)], {}, time);
     /**
@@ -229,18 +238,18 @@ test('five-minute monitor tolerates jitter while native activity stays short and
     signal('PreToolUse', now);
     assert.equal(card(now + 180_000), null);
     publish(dir, data, now);
-    assert.equal(card(now + 390_000).state, 'Codex · 1 active session · 1 project');
+    assert.equal(card(now + 390_000)?.state, 'Codex · 1 active session · 1 project');
     assert.equal(card(now + 420_000), null);
     assert.throws(() => publish(dir, data, now + 420_000));
     signal('Stop', now);
     assert.equal(card(now), null);
     assert.equal(card(now + 390_000), null);
     signal('PostToolUse', now + 1);
-    assert.equal(card(now + 1).state, 'Codex · 1 active session · 1 project');
+    assert.equal(card(now + 1)?.state, 'Codex · 1 active session · 1 project');
     signal('SessionEnd', now + 2);
     assert.equal(card(now + 390_000), null);
     publish(dir, { ...data, time: now + 391_000 }, now + 391_000);
-    assert.equal(card(now + 391_000).state, 'Codex · 1 active session · 1 project');
+    assert.equal(card(now + 391_000)?.state, 'Codex · 1 active session · 1 project');
     publish(dir, { ...data, time: now + 392_000, sessions: [] }, now + 392_000);
     assert.equal(card(now + 392_000), null);
     assert.deepEqual(feeds(dir, now + 392_000 + 86_400_001), []);

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/** @import { Artwork, ViewState, Card, Summary } from '../contracts.mjs' */
+
 /**
  * Accept only application keys or unsigned public image URLs.
  *
@@ -27,9 +29,9 @@ function image(value) {
 /**
  * Replace failed media with a static pose or remove the image.
  *
- * @param {object} card - Watching payload with a failed image.
- * @param {object} art - Locally approved image choices.
- * @returns {object} Fallback payload preserving repository links.
+ * @param {Card} card - Watching payload with a failed image.
+ * @param {Artwork} art - Locally approved image choices.
+ * @returns {Card} Fallback payload preserving repository links.
  */
 function fallbackCard(card, art = {}) {
     const { assets, ...plain } = card;
@@ -45,15 +47,11 @@ function fallbackCard(card, art = {}) {
 /**
  * Format anonymous counts, elapsed time and the current two-button page.
  *
- * @param {object} summary - Input record.
- * @param {Set<string>} summary.names - Verified display names.
- * @param {Map<string,string>} summary.links - Verified URLs by display name.
- * @param {number} summary.privateCount - Number of anonymous project groups.
- * @param {number} summary.sessions - Deduplicated active session count.
- * @param {object} art - Locally approved image choices.
+ * @param {Summary} summary - Verified projects and aggregate session count.
+ * @param {Artwork} art - Locally approved image choices.
  * @param {number} now - Observation time in Unix milliseconds.
- * @param {object} view - Mutable rotation and elapsed-time state for one worker.
- * @returns {object|null} Watching payload or null after resetting idle state.
+ * @param {ViewState} view - Mutable rotation and elapsed-time state for one worker.
+ * @returns {Card|null} Watching payload or null after resetting idle state.
  */
 function render({ names, links, privateCount, sessions }, art, now, view) {
     if (!sessions) {
@@ -66,11 +64,11 @@ function render({ names, links, privateCount, sessions }, art, now, view) {
     const membership = JSON.stringify(projects.map((name) => links.get(name)));
     const interrupted = view.last === undefined || now < view.last || now - view.last > 30_000;
 
-    if (interrupted) {
+    if (interrupted || view.start === undefined) {
         view.start = Math.floor(now / 1_000);
     }
 
-    if (interrupted || membership !== view.membership) {
+    if (interrupted || view.pageStart === undefined || membership !== view.membership) {
         view.membership = membership;
         view.pageStart = now;
     }
@@ -81,8 +79,8 @@ function render({ names, links, privateCount, sessions }, art, now, view) {
     const ordered = projects.slice(offset).concat(projects.slice(0, offset));
     const buttons = ordered.slice(0, 2).map((name) => ({
         label: name.length <= 32 ? name : `${name.slice(0, 19)}...${name.slice(-10)}`,
-        url: links.get(name),
-    }));
+        url: links.get(name) ?? '',
+    })).filter((button) => button.url);
     const parts = privateCount ? [`Private projects (${privateCount})`] : [];
 
     // Keep details stable when everything fits. Otherwise show the current pair first.
@@ -113,13 +111,14 @@ function render({ names, links, privateCount, sessions }, art, now, view) {
             count
         } project${
             count === 1 ? '' : 's'}`;
+    /** @type {Card} */
     const card = { type: 3, status_display_type: 1, details: parts.join(' | '), state };
 
     if (buttons.length) {
         card.buttons = buttons;
     }
 
-    if (projects.length === 1 && !privateCount) {
+    if (buttons.length === 1 && projects.length === 1 && !privateCount) {
         card.details_url = buttons[0].url;
     }
 
