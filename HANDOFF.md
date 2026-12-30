@@ -1,6 +1,6 @@
 # Windows verification and operations
 
-Run `node --test test.mjs` before installation. The automated tests use temporary data and isolated IPC. They cover privacy, grouping, allowlists, public links, activity expiry, source deduplication, SQLite history, app-server responses, reconnects, image acknowledgments and clearing.
+Run `pnpm test` before installation. The automated tests use temporary data and isolated IPC. They cover privacy, grouping, allowlists, public links, activity expiry, source deduplication, SQLite history, app-server responses, reconnects, image acknowledgments and clearing.
 
 ## Deployment checks
 

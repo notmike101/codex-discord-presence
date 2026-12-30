@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Codex Discord Presence settings",
+  "type": "object",
+  "required": ["applicationId"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "applicationId": { "type": "string", "pattern": "^(|[0-9]{17,20})$", "description": "Empty disables publication." },
+    "githubOwner": { "type": "string", "pattern": "^[A-Za-z0-9-]{0,39}$" },
+    "gitSource": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{0,128}$" },
+    "observeServer": { "type": "boolean", "default": true },
+    "feeds": { "type": "boolean", "default": true },
+    "remote": { "type": "boolean", "default": false },
+    "publicProjects": { "type": "object", "deprecated": true, "description": "Ignored legacy path labels." },
+    "verifiedRemote": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[0-9a-f]{64}$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["repository", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "repository": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$" },
+          "label": { "type": "string", "description": "Repository name with optional capitalization changes." }
+        }
+      }
+    },
+    "art": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "working": { "$ref": "#/$defs/image" },
+        "parallel": { "$ref": "#/$defs/image" },
+        "fallback": { "$ref": "#/$defs/key" },
+        "parallelFallback": { "$ref": "#/$defs/key" },
+        "nullSignal": { "type": "boolean", "default": false }
+      }
+    }
+  },
+  "$defs": {
+    "key": { "type": "string", "pattern": "^[a-z0-9_-]{0,64}$" },
+    "image": {
+      "anyOf": [
+        { "$ref": "#/$defs/key" },
+        { "type": "string", "maxLength": 256, "pattern": "^https://[a-z0-9.-]+[.][a-z]{2,}/[a-zA-Z0-9_./-]+[.](gif|webp|avif|png|jpg)$" }
+      ]
+    }
+  }
+}
