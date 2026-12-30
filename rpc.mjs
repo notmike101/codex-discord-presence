@@ -42,7 +42,13 @@ export class Rpc {
             if (op!==1 || !this.pending) continue
             if (data.evt==='ERROR') this.pending.reject(Error('Discord error'))
             else if (this.pending.nonce ? data.nonce===this.pending.nonce : data.evt==='READY')
-              this.pending.resolve({type:data.data?.type, proxy:data.data?.assets?.large_image?.startsWith('mp:')===true})
+              this.pending.resolve({
+                type:data.data?.type,
+                proxy:data.data?.assets?.large_image?.startsWith('mp:')===true,
+                hasImage:Boolean(data.data?.assets?.large_image),
+                hasButtons:Boolean(data.data?.buttons?.length),
+                hasURLs:Boolean(data.data?.metadata?.button_urls?.length)
+              })
           }
         } catch { end() }
       })

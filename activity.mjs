@@ -1,3 +1,4 @@
+import {originKey,fingerprint} from './public.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {createHash, randomUUID} from 'node:crypto'
@@ -36,7 +37,7 @@ export function local(home, now) {
       const time = Math.max(row.start, row.last ?? 0)
       if (!fresh(time,now)) continue
       const thread = lookup.get(row.id)
-      if (thread) events.push({id:digest(row.id), project:project(thread.cwd), time, active:true})
+      if (thread) events.push({id:digest(row.id), project:project(thread.cwd),repo:originKey(thread.cwd), time, active:true})
     }
     return events
   } finally {
@@ -53,7 +54,7 @@ export function hook(dir, input, now) {
   const {session_id:id, cwd, hook_event_name:name} = input
   if (typeof id !== 'string' || !id || input.agent_id) return
   if (!['UserPromptSubmit','PreToolUse','PostToolUse','Stop','SessionEnd'].includes(name)) return
-  save(path.join(dir,digest(id)+'.json'),{project:project(cwd),time:now,active:!['Stop','SessionEnd'].includes(name)})
+  save(path.join(dir,digest(id)+'.json'),{project:project(cwd),repo:originKey(cwd),time:now,active:!['Stop','SessionEnd'].includes(name)})
 }
 export function hooks(dir,now) {
   const events = []
@@ -62,10 +63,10 @@ export function hooks(dir,now) {
     if (!/^[a-f0-9]{64}\.json$/.test(file)) continue
     const location = path.join(dir,file)
     try {
-      const {project,time,active} = JSON.parse(fs.readFileSync(location,'utf8'))
+      const {project,time,active,repo} = JSON.parse(fs.readFileSync(location,'utf8'))
       if (time < now-86400000) fs.unlinkSync(location)
       else if (fresh(time,now,active ? ttl : snapshotTtl) && typeof active==='boolean' && key.test(project))
-        events.push({id:file.slice(0,-5),project,time,active})
+        events.push({id:file.slice(0,-5),project,time,active,repo})
     } catch {}
   }
   return events
@@ -77,7 +78,16 @@ function image(value) {
   if (/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[a-zA-Z0-9_./-]+\.(gif|webp|avif|png|jpg)$/.test(value) && value.length<=256)
     return value
 }
-export function activity(events, cfg, now, remote) {
+export function remoteKey({origin,id,project}) {
+  return digest([origin,id,project].join(':'))
+}
+export function remoteLabel(entry,cfg) {
+  if (entry.source!=='snapshot' || ![entry.origin,entry.id,entry.project].every(v=>typeof v==='string' && key.test(v))) return
+  const record=cfg.verifiedRemote?.[remoteKey(entry)]
+  if (!record || !/^[A-Za-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(record.repository)) return
+  if (typeof record.label==='string' && record.label.toLowerCase()===record.repository.split('/')[1].toLowerCase()) return record.label
+}
+export function activity(events, cfg, now, remote, verified=new Map()) {
   const latest = new Map()
   for (const e of events) {
     // Retain stop records until all earlier monitor snapshots have expired.
@@ -88,9 +98,19 @@ export function activity(events, cfg, now, remote) {
   }
   const active = [...latest.values()].filter(e=>e.active)
   const names = new Set()
+  const links = new Map()
   let privateCount = 0, sessions = active.length
   for (const id of new Set(active.map(e=>e.project))) {
-    const name = active.some(e=>e.project===id && e.privateOnly) ? undefined : cfg.publicProjects?.[id]
+    const group=active.filter(e=>e.project===id)
+    const labels=new Set(group.map(e=>{
+      const alias=e.privateOnly ? remoteLabel(e,cfg) : undefined
+      const repo=verified.get(alias ? fingerprint(cfg.verifiedRemote[remoteKey(e)].repository) : e.privateOnly ? undefined : e.repo)
+      if (!repo) return e.privateOnly || (cfg.githubOwner && e.repo) ? undefined : cfg.publicProjects?.[id]
+      const label=alias ?? repo.split('/')[1]
+      links.set(label,'https://github.com/'+repo)
+      return label
+    }))
+    const name=labels.size===1 ? [...labels][0] : undefined
     if (typeof name==='string' && /^[A-Za-z0-9][A-Za-z0-9 _.+-]{0,39}$/.test(name)) names.add(name)
     else privateCount++
   }
@@ -106,6 +126,8 @@ export function activity(events, cfg, now, remote) {
   while (sorted.length && [...parts,sorted[0]].join(' | ').length<=110) parts.push(sorted.shift())
   if (sorted.length) parts.push('+'+sorted.length+' more')
   const card = {type:3,details:parts.join(' | '),state:sessions+' active session'+(sessions===1?'':'s')}
+  const buttons=[...names].filter(name=>links.has(name)).slice(0,2).map(name=>({label:name.slice(0,32),url:links.get(name)}))
+  if (buttons.length) card.buttons=buttons
   const art = cfg.art ?? {}
   const asset = (sessions>1 && image(art.parallel)) || image(art.working) || image(art.fallback)
   if (asset) card.assets = {large_image:asset,large_text:card.state}

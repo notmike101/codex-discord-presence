@@ -3,8 +3,8 @@
 ## Installed on Windows
 
 - Windows Node 26.10.0 and PowerShell 7.7.0. No dependency installation.
-- The dedicated Codex app ID is configured locally. No custom art, no public labels, remote disabled. Configuration, runtime data and generated hooks.local.json are excluded from Git.
-- Per-user Startup shortcut installed. The hidden worker is running. The user hook file is installed. Codex now reports all five entries enabled and trusted. No artwork was uploaded.
+- The dedicated Codex app ID is configured locally. Two static pet assets are selected by workload. Public repository lookup and a verified remote mapping are enabled. Legacy anonymous count import is disabled. Configuration, runtime data and generated hooks.local.json are excluded from Git.
+- Per-user Startup shortcut installed. The hidden worker is running. The user hook file is installed. Codex now reports all five entries enabled and trusted. The two approved still images are stored as Discord Rich Presence assets.
 - The worker reads existing local evidence automatically. An approved public image URL or app asset key is required for custom artwork.
 - No documented live desktop pet animation state feed was identified. Local settings showed selection and artwork cache metadata. Neither established the currently displayed frame. Do not export cached private or signed URLs.
 
@@ -30,8 +30,14 @@ Eight tests passed after adding source snapshots and a no-argument-data Doot hel
 
 Codex hooks/list initially showed five untrusted entries. A subsequent read after opening the CLI confirmed UserPromptSubmit, PreToolUse, PostToolUse, Stop and SessionEnd pointing to hook.mjs are all trusted and enabled. No trust was granted programmatically. The Doot helper requires invocation by an authorized producer where local hooks do not run. No cloud poller or inbound port was added.
 
-The default pet atlas was identified inside webview.asar. No copy or upload was made. The working/parallel configuration remains empty pending authorized standalone public artwork. A rendered animation was not observed.
+The default pet atlas was identified inside webview.asar. The atlas itself remains local. Subsequent personal display approval covered two static crops. A rendered animation was not observed.
 
 ## Five-minute monitor deployment
 
-Nine tests passed. The installed worker accepted a six-minute-old synthetic snapshot, cleared it on Stop, accepted a new report and cleared it on an empty snapshot. A separate older report correctly remained suppressed by an existing Stop. Native activity expires at three minutes. Monitor snapshots expire at seven minutes. The local allow-public helper rejected an origin mismatch and a private repository without changing configuration. No public mapping was enabled. The worker ended idle, with its logon shortcut present. Automatic delivery from two concurrent native sessions remains unverified.
+Nine tests passed. The installed worker accepted a six-minute-old synthetic snapshot, cleared it on Stop, accepted a new report and cleared it on an empty snapshot. A separate older report correctly remained suppressed by an existing Stop. Native activity expires at three minutes. Monitor snapshots expire at seven minutes. The local allow-public helper rejected an origin mismatch and a private repository without changing configuration. No public mapping was enabled at that stage. The worker ended idle, with its logon shortcut present. Automatic delivery from two concurrent native sessions remains unverified.
+
+## Live public link and pet verification
+
+Eleven tests passed. The owner-authorized static working and parallel crops were saved to the dedicated Discord application. A portal reload showed exactly those two Rich Presence assets. The full atlas was never uploaded. Neither artwork nor the machine-specific remote mapping is tracked. The laptop pose is used for one session and the jumping pose for multiple sessions. The card reflects workload, not desktop animation frames.
+
+The running worker consumed two independent session IDs from the live monitor. One resolved to a verified public GitHub name and repository button, while the second remained anonymous. Discord Desktop acknowledged type 3, a large image, buttons and button URL metadata. No second-account visual check was performed. The 15-minute public metadata cache may delay visibility changes.

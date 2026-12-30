@@ -36,7 +36,7 @@ export function feeds(dir,now) {
         continue
       }
       for (const row of sessions) if (hash(row?.id) && hash(row.project))
-        events.push({id:row.id,project:row.project,privateOnly:true,source:"snapshot",time,active:true})
+        events.push({id:row.id,project:row.project,origin:name.slice(0,-5),privateOnly:true,source:"snapshot",time,active:true})
     } catch {}
   }
   return events

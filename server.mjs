@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
+import {originKey} from './public.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {digest,project} from './activity.mjs'
@@ -72,7 +73,7 @@ export class Observer {
       const response=await this.call('thread/read',{threadId,includeTurns:false})
       const thread=response?.thread
       if (thread?.id!==threadId || !['active','idle'].includes(thread.status?.type)) return
-      return {id:digest(threadId),project:project(thread.cwd),active:thread.status.type==='active',time:Date.now()}
+      return {id:digest(threadId),project:project(thread.cwd),repo:originKey(thread.cwd),active:thread.status.type==='active',time:Date.now()}
     }))
     return rows.filter(Boolean)
   }

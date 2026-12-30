@@ -1,3 +1,4 @@
+import {catalogue} from './public.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -25,7 +26,8 @@ async function sample(cfg) {
   events.push(...(observed ?? []))
   history+=observed ? ' + server' : ' / no server'
   const remote=cfg.remote===true ? json(path.join(run,'remote.json')) : null
-  return {history,card:activity(events,cfg,now,remote)}
+  const verified=events.some(e=>e.active && (e.repo || e.privateOnly)) ? await catalogue(cfg.githubOwner) : new Map()
+  return {history,card:activity(events,cfg,Date.now(),remote,verified)}
 }
 function configured(cfg) {
   return typeof cfg?.applicationId==='string' && /^\d{17,20}$/.test(cfg.applicationId)
@@ -64,6 +66,7 @@ async function start() {
             status='watching-without-art'
           } else {
             const ack=await rpc.update(card)
+            if (ack && card) save(path.join(run,"last-ack.json"),{time:Date.now(),...ack})
             if (ack && card?.assets?.large_image.startsWith('https://') && !ack.proxy)
               throw Error('Media proxy unavailable')
           }

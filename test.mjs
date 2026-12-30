@@ -57,7 +57,7 @@ test('SQLite active, stale, archived and completed turns plus hook deduplication
 })
 test('real CLI, isolated mock pipe, fragmented READY, PONG, Watching and clear', {timeout:30000},async t=>{
   const dir=scratch(t)
-  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs','server.mjs','feed.mjs']) fs.copyFileSync(f,path.join(dir,f))
+  for (const f of ['main.mjs','hook.mjs','rpc.mjs','activity.mjs','server.mjs','feed.mjs','public.mjs']) fs.copyFileSync(f,path.join(dir,f))
   const pipe='\\\\.\\pipe\\presence-test-'+randomUUID()
   const frames=[]
   const server=net.createServer(socket=>{
@@ -180,7 +180,7 @@ test('per-source snapshots deduplicate, expire independently and force private g
 
 test('feed CLI takes current thread from environment without exposing it',async t=>{
   const dir=scratch(t)
-  for (const f of ['feed.mjs','activity.mjs']) fs.copyFileSync(f,path.join(dir,f))
+  for (const f of ['feed.mjs','activity.mjs','public.mjs']) fs.copyFileSync(f,path.join(dir,f))
   const run=(mode,id)=>spawnSync(process.execPath,['feed.mjs',mode],{cwd:dir,windowsHide:true,env:{...process.env,CODEX_THREAD_ID:id}})
   const {feeds}=await import('./feed.mjs')
   const sample=()=>activity([...feeds(path.join(dir,'runtime','feeds'),Date.now()),...hooks(path.join(dir,'events'),Date.now())],{},Date.now())
@@ -220,4 +220,34 @@ test('five-minute monitor tolerates jitter while native activity stays short and
   assert.equal(card(now+392000),null)
   assert.deepEqual(feeds(dir,now+392000+86400001),[])
   assert.equal(fs.readdirSync(dir).filter(n=>n.endsWith('.json')).length,0)
+})
+
+test('public remote label binds verified source, session and group only',async t=>{
+  const {remoteKey}=await import('./activity.mjs')
+  const {publish,feeds}=await import('./feed.mjs')
+  const dir=scratch(t)
+  publish(dir,{source:'trusted',time:now,sessions:[{id:'one',group:'public',label:'sensitive'}]},now)
+  const [entry]=feeds(dir,now)
+  const allowed={repository:'owner/example',label:'Example'}
+  const cfg={verifiedRemote:{[remoteKey(entry)]:allowed}}
+  const {fingerprint}=await import('./public.mjs')
+  const verified=new Map([[fingerprint('owner/example'),'owner/example']])
+  assert.equal(activity([entry],cfg,now).details,'Private projects (1)')
+  assert.deepEqual(activity([entry],cfg,now,null,verified).buttons,[{label:'Example',url:'https://github.com/owner/example'}])
+  for(const field of ['origin','id','project']) assert.equal(activity([{...entry,[field]:'a'.repeat(64)}],cfg,now,null,verified).details,'Private projects (1)')
+  assert.equal(activity([entry,{...entry,id:'a'.repeat(64)}],cfg,now,null,verified).details,'Private projects (1)')
+  allowed.label='anything else'
+  assert.equal(activity([entry],cfg,now,null,verified).details,'Private projects (1)')
+})
+
+test('only owner public repos are linked, at most two buttons',async()=>{
+  const {catalogue,fingerprint}=await import('./public.mjs')
+  const verified=await catalogue('owner',async url=>{
+    assert.equal(url,'https://api.github.com/users/owner/repos?type=owner&per_page=100&page=1')
+    return {ok:true,headers:new Map(),json:async()=>['owner/one','owner/two','owner/three','outsider/other','owner/work','owner/oops?url'].map(full_name=>({full_name,private:full_name.endsWith('/work'),visibility:'public'}))}
+  })
+  assert.equal(verified.size,3)
+  const card=activity(['one','two','three','work'].map(n=>({...event(n,n),repo:fingerprint('owner/'+n)})),{},now,null,verified)
+  assert.equal(card.details,'Private projects (1) | one | three | two')
+  assert.deepEqual(card.buttons.map(b=>b.url),['https://github.com/owner/one','https://github.com/owner/two'])
 })
