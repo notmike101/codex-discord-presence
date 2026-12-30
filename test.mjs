@@ -20,15 +20,17 @@ function scratch(t) {
   return dir
 }
 const event=(id,dir)=>({id,project:project(dir),time:now,active:true})
-test('anonymous grouping, exact allowlist, aggregate art and no dynamic fields',()=>{
+test('anonymous grouping, retired path labels, aggregate art and no dynamic fields',()=>{
   const cfg={publicProjects:{[project('D:\\Sample')]:'Example'},art:{parallel:'https://example.org/pet.gif'}}
   const card=activity([event('a','D:\\sample'),event('b','private'),event('c','private'),event('d','D:\\sample\\private')],cfg,now)
-  assert.deepEqual(card,{type:3,details:'Private projects (2) | Example',state:'4 active sessions',assets:{large_image:cfg.art.parallel,large_text:'4 active sessions'}})
+  assert.deepEqual(card,{type:3,details:'Private projects (3)',state:'4 active sessions',assets:{large_image:cfg.art.parallel,large_text:'4 active sessions'}})
   assert.equal(activity([event('b','private')],{art:{working:'file:///secret'}},now).assets,undefined)
   assert.throws(()=>new Rpc(''))
   const events=Array.from({length:100},(_,i)=>event(i,'p'+i))
-  for(const e of events) cfg.publicProjects[e.project]='Example project '+e.id
-  assert.ok(activity(events,cfg,now).details.length<=128)
+  const verified=new Map(events.map(e=>[e.project,'owner/project-'+e.id]))
+  for(const e of events) e.repo=e.project
+  const many=activity(events,cfg,now,null,verified)
+  assert.ok(many.details.length<=128 && many.details.includes('more'))
 })
 test('remote opt-in, counts only, timeout and clock skew',()=>{
   const feed={sessions:3,projects:2,time:now,name:'secret'}
@@ -250,4 +252,53 @@ test('only owner public repos are linked, at most two buttons',async()=>{
   const card=activity(['one','two','three','work'].map(n=>({...event(n,n),repo:fingerprint('owner/'+n)})),{},now,null,verified)
   assert.equal(card.details,'Private projects (1) | one | three | two')
   assert.deepEqual(card.buttons.map(b=>b.url),['https://github.com/owner/one','https://github.com/owner/two'])
+})
+
+test('trusted Git metadata requires a current public match and stores no origin',async t=>{
+  const {publish,feeds}=await import('./feed.mjs')
+  const {fingerprint}=await import('./public.mjs')
+  const dir=scratch(t), verified=new Map([[fingerprint('owner/example'),'owner/example']])
+  const sample=(source,originUrl)=>{
+    publish(dir,{source:'monitor',sessions:[{id:'x',label:'ignored',gitInfo:{originUrl}}],time:now},now)
+    const rows=feeds(dir,now)
+    assert.doesNotMatch(fs.readFileSync(path.join(dir,fs.readdirSync(dir)[0]),'utf8'),/owner|example|github|ignored/i)
+    return activity(rows,{gitSource:source},now,null,verified)
+  }
+  assert.equal(sample('other','https://github.com/owner/example').buttons,undefined)
+  for(const url of ['owner/example','https://github.com/owner/private','https://user@github.com/owner/example','https://github.com/owner/example?x','https://github.com.other/owner/example'])
+    assert.equal(sample('monitor',url).buttons,undefined)
+  assert.equal(sample('monitor','git@github.com:owner/example.git').buttons[0].url,'https://github.com/owner/example')
+})
+
+test('static recovery preserves activity and does not retry an external fallback',async ()=>{
+  const {fallbackCard}=await import('./activity.mjs')
+  const art={working:'https://example.org/a.gif',parallel:'https://example.org/b.gif',fallback:'one',parallelFallback:'two'}
+  const card=activity([event('a','x'),event('b','x')],{art},now)
+  assert.equal(fallbackCard(card,art).assets.large_image,'two')
+  assert.equal(fallbackCard(card,{fallback:art.working}).assets,undefined)
+  assert.equal(fallbackCard(card,art).state,card.state)
+})
+
+test('visibility loss and offline refresh remove links without losing session evidence', async t=>{
+  const {catalogue,gitOrigin}=await import('./public.mjs')
+  const {publish,feeds}=await import('./feed.mjs')
+  const dir=scratch(t), cfg={gitSource:'monitor'}
+  const originFingerprint=gitOrigin('https://github.com/Sample/Widget.git')
+  publish(dir,{source:'monitor',sessions:[{id:'one',gitInfo:{originFingerprint}}],time:now},now)
+  let at=now, mode='public'
+  const request=async()=>{
+    if(mode==='offline') throw Error('offline')
+    return {ok:true,headers:new Map(),json:async()=>[{full_name:'sample/widget',visibility:mode,private:mode==='private'}]}
+  }
+  const sample=async()=>activity(feeds(dir,at),cfg,at,null,await catalogue('sample',request,()=>at))
+  assert.equal((await sample()).buttons[0].url,'https://github.com/sample/widget')
+  for(const next of ['private','public','offline']){
+    at+=90001
+    mode=next
+    const card=await sample()
+    if(next==='public') assert.equal(card.details,'widget')
+    else assert.deepEqual(card,{type:3,details:'Private projects (1)',state:'1 active session'})
+  }
+  at=now+snapshotTtl
+  assert.equal(await sample(),null)
 })

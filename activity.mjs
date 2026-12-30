@@ -78,6 +78,12 @@ function image(value) {
   if (/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[a-zA-Z0-9_./-]+\.(gif|webp|avif|png|jpg)$/.test(value) && value.length<=256)
     return value
 }
+export function fallbackCard(card,art={}) {
+  const {assets,...plain}=card
+  const key=(assets?.large_image===art.parallel && image(art.parallelFallback)) || image(art.fallback)
+  if (!key || key.includes(':') || key===assets?.large_image) return plain
+  return {...plain,assets:{...assets,large_image:key}}
+}
 export function remoteKey({origin,id,project}) {
   return digest([origin,id,project].join(':'))
 }
@@ -97,15 +103,21 @@ export function activity(events, cfg, now, remote, verified=new Map()) {
     if (!prior || e.time>prior.time || (e.time===prior.time && (!e.active || prior.active && prior.source==="snapshot"))) latest.set(e.id,e)
   }
   const active = [...latest.values()].filter(e=>e.active)
+  const trusted=typeof cfg.gitSource==='string' && cfg.gitSource ? digest(cfg.gitSource) : null
   const names = new Set()
   const links = new Map()
   let privateCount = 0, sessions = active.length
   for (const id of new Set(active.map(e=>e.project))) {
     const group=active.filter(e=>e.project===id)
     const labels=new Set(group.map(e=>{
-      const alias=e.privateOnly ? remoteLabel(e,cfg) : undefined
-      const repo=verified.get(alias ? fingerprint(cfg.verifiedRemote[remoteKey(e)].repository) : e.privateOnly ? undefined : e.repo)
-      if (!repo) return e.privateOnly || (cfg.githubOwner && e.repo) ? undefined : cfg.publicProjects?.[id]
+      const hasOrigin=e.source==='snapshot' && e.git!==undefined
+      const alias=e.privateOnly && !hasOrigin ? remoteLabel(e,cfg) : undefined
+      let identity
+      if (alias) identity=fingerprint(cfg.verifiedRemote[remoteKey(e)].repository)
+      else if (!e.privateOnly) identity=e.repo
+      else if (trusted && e.origin===trusted && hasOrigin) identity=e.git
+      const repo=identity && verified.get(identity)
+      if (!repo) return
       const label=alias ?? repo.split('/')[1]
       links.set(label,'https://github.com/'+repo)
       return label

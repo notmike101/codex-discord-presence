@@ -1,3 +1,4 @@
+import {gitOrigin} from './public.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -16,7 +17,14 @@ export function publish(dir,{source,sessions,time},now=Date.now()) {
   for (const item of sessions) {
     if (!valid(item?.id) || (item.group!==undefined && !valid(item.group))) throw Error('Invalid entry')
     const id=digest(item.id)
-    rows.set(id,{id,project:digest('anonymous-feed:'+ (item.group ?? 'unknown'))})
+    const url=item.gitInfo?.originUrl
+    // An unsupported origin must suppress a stale manual mapping.
+    const key=item.gitInfo?.originFingerprint
+    let git
+    if (key!=null) git=hash(key) && url==null ? key : false
+    else if (url!=null) git=gitOrigin(url) ?? false
+    const project=digest('anonymous-feed:'+ (item.group ?? (git || 'unknown')))
+    rows.set(id,{id,git,project})
   }
   if (fs.existsSync(file) && JSON.parse(fs.readFileSync(file,'utf8')).time>time) throw Error('Old snapshot')
   save(file,{time,sessions:[...rows.values()]})
@@ -35,8 +43,11 @@ export function feeds(dir,now) {
         if (time<now-86400000) fs.unlinkSync(file)
         continue
       }
-      for (const row of sessions) if (hash(row?.id) && hash(row.project))
-        events.push({id:row.id,project:row.project,origin:name.slice(0,-5),privateOnly:true,source:"snapshot",time,active:true})
+      for (const row of sessions) if (hash(row?.id) && hash(row.project)) {
+        const git=row.git===undefined || hash(row.git) ? row.git : false
+        events.push({id:row.id,git,project:row.project,origin:name.slice(0,-5),
+          privateOnly:true,source:"snapshot",time,active:true})
+      }
     } catch {}
   }
   return events

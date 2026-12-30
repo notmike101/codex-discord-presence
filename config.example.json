@@ -1,6 +1,7 @@
 {
   "applicationId": "",
-  "publicProjects": {},
+  "githubOwner": "",
+  "gitSource": "",
   "art": {"working": "", "parallel": "", "fallback": ""},
   "remote": false
 }

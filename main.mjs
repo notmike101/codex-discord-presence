@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {local,hooks,activity,save,project} from './activity.mjs'
+import {local,hooks,activity,save,project,fallbackCard} from './activity.mjs'
 import {feeds} from './feed.mjs'
 import {Observer} from './server.mjs'
 import {Rpc} from './rpc.mjs'
@@ -59,28 +59,32 @@ async function start() {
         rpc ??= new Rpc(cfg.applicationId)
         const {history,card}=await sample(cfg)
         status=history+' / '+(card?'watching':'idle')
+        const send=async value=>{
+          const ack=await rpc.update(value)
+          if (ack && value) save(path.join(run,"last-ack.json"),{time:Date.now(),...ack})
+          if (ack && value?.assets && !ack.hasImage) throw Error('Missing asset')
+          if (ack && value?.assets?.large_image.startsWith('https://') && !ack.proxy)
+            throw Error('Media proxy unavailable')
+        }
         try {
+          const suppressed=card?.assets && card.assets.large_image===failedImage && Date.now()<retryAt
+          if (!suppressed) {
+            try { await send(card) }
+            catch (err) {
+              if (!card?.assets) throw err
+              failedImage=card.assets.large_image
+              retryAt=Date.now()+300000
+            }
+          }
           if (card?.assets && card.assets.large_image===failedImage && Date.now()<retryAt) {
-            const {assets,...plain}=card
-            await rpc.update(plain)
-            status='watching-without-art'
-          } else {
-            const ack=await rpc.update(card)
-            if (ack && card) save(path.join(run,"last-ack.json"),{time:Date.now(),...ack})
-            if (ack && card?.assets?.large_image.startsWith('https://') && !ack.proxy)
-              throw Error('Media proxy unavailable')
+            const fallback=fallbackCard(card,cfg.art)
+            if (fallback.assets) {
+              try { await send(fallback) } catch { delete fallback.assets }
+            }
+            if (!fallback.assets) await send(fallback)
+            status=fallback.assets?'watching-static':'watching-without-art'
           }
-        }
-        catch {
-          status='discord-unavailable'
-          if (card?.assets) {
-            failedImage=card.assets.large_image
-            retryAt=Date.now()+300000
-            const {assets,...plain}=card
-            await rpc.update(plain)
-            status='watching-without-art'
-          }
-        }
+        } catch { status='discord-unavailable' }
       }
     } catch { rpc?.close() }
     if (lastStatus!==status) {

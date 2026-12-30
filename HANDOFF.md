@@ -1,6 +1,6 @@
 # Windows verification and operations
 
-Run `node --test test.mjs` before installation. The 11 automated tests use temporary data and isolated IPC. They cover privacy, grouping, allowlists, public links, activity expiry, source deduplication, SQLite history, app-server responses, reconnects, image acknowledgments and clearing.
+Run `node --test test.mjs` before installation. The automated tests use temporary data and isolated IPC. They cover privacy, grouping, allowlists, public links, activity expiry, source deduplication, SQLite history, app-server responses, reconnects, image acknowledgments and clearing.
 
 ## Deployment checks
 
@@ -12,6 +12,6 @@ Run `node --test test.mjs` before installation. The 11 automated tests use tempo
 
 ## Validation scope
 
-A Windows integration run confirmed a hidden startup launch, two monitored sessions, anonymous grouping, a public button and URL metadata. The static Null Signal example in the README was verified against Discord asset IDs for both the running pose and a temporary laptop fallback, then restored to normal workload selection. External GIF proxy acceptance was observed separately. Visible animation, live renderer synchronization, fresh sign-in and concurrent native sessions on separate hosts remain unverified.
+A Windows integration run confirmed a hidden startup launch, two monitored sessions, anonymous grouping, a public button and URL metadata. The static Null Signal example in the README was verified against Discord asset IDs for both the running pose and a temporary laptop fallback, then restored to normal workload selection. A subsequent live test confirmed two public buttons and two URLs on the same Watching card. Anonymous release downloads matched the local GIFs. Both media proxy responses decoded to 448 by 448 animated GIFs with six frames over 1.2 seconds and eight frames over 0.8 seconds respectively. Visible animation, live renderer synchronization, fresh sign-in and concurrent native sessions on separate hosts remain unverified.
 
 Keep machine-specific notes under the ignored runtime directory. Never include production configuration, real event payloads, session IDs or downloaded artwork in a commit.

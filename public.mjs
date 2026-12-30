@@ -5,6 +5,13 @@ import {createHash} from 'node:crypto'
 const valid=/^[a-zA-Z0-9-]+\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,39}$/
 export const fingerprint=repo=>createHash('sha256').update(repo.toLowerCase()).digest('hex')
 
+// Exact GitHub transports only. Discard credentials, enterprise hosts and URL suffixes.
+export function gitOrigin(value) {
+  if(typeof value!=='string' || /\s/.test(value)) return
+  const repo=value.match(/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)(.+)$/i)?.[1].replace(/\.git$/i,'')
+  if(repo && valid.test(repo)) return fingerprint(repo)
+}
+
 // Only a simple, exact local checkout. No git execution, includes, redirects or UNC access.
 export function originKey(cwd) {
   if (typeof cwd!=='string' || !/^[a-z]:[\\/]/i.test(cwd)) return
@@ -17,19 +24,20 @@ export function originKey(cwd) {
     if (origin.length!==1) return
     const urls=origin[0].split(/\r?\n/).filter(l=>/^\s*url\s*=/i.test(l))
     if (urls.length!==1) return
-    const name=urls[0].trim().match(/^url\s*=\s*(?:https:\/\/github\.com\/|git@github\.com:)([^\s]+)$/i)?.[1].replace(/\.git$/i,'')
-    if (name && valid.test(name)) return fingerprint(name)
+    return gitOrigin(urls[0].trim().replace(/^url\s*=\s*/i,''))
   } catch {}
 }
 
 let cache
-export async function catalogue(owner,request=fetch) {
+export async function catalogue(owner,request=fetch,clock=Date.now) {
   if (typeof owner!=='string' || !/^[a-zA-Z0-9-]{1,39}$/.test(owner)) return new Map()
-  if (cache?.owner===owner && cache.until>Date.now()) return cache.repos
+  if (cache?.owner===owner && cache.until>clock()) return cache.repos
   const repos=new Map()
   try {
     const signal=AbortSignal.timeout(4000)
+    let pages=0
     for (let page=1;page<=6;page++) {
+      pages++
       const res=await request('https://api.github.com/users/'+owner+'/repos?type=owner&per_page=100&page='+page,{signal,redirect:'error'})
       if (!res.ok) throw Error()
       for (const item of await res.json()) {
@@ -39,10 +47,10 @@ export async function catalogue(owner,request=fetch) {
       }
       if (!res.headers.get('link')?.includes('rel="next"')) break
     }
-    cache={owner,repos,until:Date.now()+900000}
+    cache={owner,repos,until:clock()+pages*90000}
   } catch {
     repos.clear()
-    cache={owner,repos,until:Date.now()+120000}
+    cache={owner,repos,until:clock()+120000}
   }
   return repos
 }

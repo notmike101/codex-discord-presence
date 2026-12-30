@@ -18,12 +18,4 @@ $repo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repository" -Maxim
 if ($repo.full_name -ne $Repository -or $repo.visibility -ne 'public' -or $repo.private -ne $false) {
     throw 'Public ownership and visibility could not be confirmed'
 }
-$key = node (Join-Path $PSScriptRoot 'main.mjs') --project-key $root
-if ($LASTEXITCODE -ne 0 -or $key -notmatch '^[a-f0-9]{64}$') { throw 'No project key' }
-$file = Join-Path $PSScriptRoot 'config.json'
-$config = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
-$config.publicProjects[$key] = $repo.name
-$tmp = $file + '.' + [guid]::NewGuid()
-$config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $tmp -Encoding utf8NoBOM
-[IO.File]::Move($tmp,$file,$true)
-Write-Output "Enabled exact local mapping for $Repository"
+Write-Output "Verified public origin for $Repository. This check does not persist labels."

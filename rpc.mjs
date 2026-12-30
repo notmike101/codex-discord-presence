@@ -47,6 +47,8 @@ export class Rpc {
                 proxy:data.data?.assets?.large_image?.startsWith('mp:')===true,
                 imageId:/^\d{17,20}$/.test(data.data?.assets?.large_image) ? data.data.assets.large_image : undefined,
                 hasImage:Boolean(data.data?.assets?.large_image),
+                buttonCount:data.data?.buttons?.length,
+                urlCount:data.data?.metadata?.button_urls?.length,
                 hasButtons:Boolean(data.data?.buttons?.length),
                 hasURLs:Boolean(data.data?.metadata?.button_urls?.length)
               })
