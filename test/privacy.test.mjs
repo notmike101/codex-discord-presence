@@ -224,3 +224,19 @@ test('visibility loss and offline refresh remove links without losing session ev
     at = now + snapshotTtl;
     assert.equal(await sample(), null);
 });
+
+test('extended Windows drive checkout is resolved without allowing UNC or device paths', { skip: process.platform !== 'win32' }, async (t) => {
+    const { originKey, fingerprint } = await import('../src/privacy/github.mjs');
+    const dir = scratch(t);
+    const git = path.join(dir, '.git');
+
+    fs.mkdirSync(git);
+    fs.writeFileSync(path.join(git, 'config'), '[remote "origin"]\n    url = https://github.com/owner/example.git\n');
+
+    const expected = fingerprint('owner/example');
+
+    assert.equal(originKey(dir), expected);
+    assert.equal(originKey(`\\\\?\\${dir}`), expected);
+    assert.equal(originKey('\\\\?\\UNC\\server\\share'), undefined);
+    assert.equal(originKey(`\\\\.\\${dir}`), undefined);
+});
