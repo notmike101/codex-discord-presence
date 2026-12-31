@@ -45,7 +45,7 @@ function gitOrigin(value) {
  * @returns {string|undefined} Local origin fingerprint when available.
  */
 function originKey(cwd) {
-    if (typeof cwd !== 'string' || !/^[a-z]:[/\\]/i.test(cwd)) {
+    if (typeof cwd !== 'string' || !/^(?:\\\\\?\\)?[a-z]:[/\\]/i.test(cwd)) {
         return;
     }
 
